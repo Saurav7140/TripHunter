@@ -89,9 +89,14 @@ export const formOf = (q: SearchQuery): SearchForm => ({
   to: q.to.join(', '),
   date: q.date,
   back: q.back ?? '',
+  currency: q.currency,
 });
 export const sameForm = (a: SearchForm, b: SearchForm) =>
-  a.from === b.from && a.to === b.to && a.date === b.date && a.back === b.back;
+  a.from === b.from &&
+  a.to === b.to &&
+  a.date === b.date &&
+  a.back === b.back &&
+  a.currency === b.currency;
 
 export function checkOf(r: SearchResult, at: string): Check {
   const prices = r.itineraries

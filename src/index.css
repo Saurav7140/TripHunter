@@ -78,7 +78,6 @@
   --sidebar-ring: #5eb8ad;
   --line: #d5e0de;
   --teal: #0f766e;
-  --rail: #0b2a27;
   --ground: #eef2f1;
   --lay: #fbd38d;
   --amber-bg: #fff4e0;
@@ -99,7 +98,8 @@ body {
   overflow: hidden;
 }
 button,
-input {
+input,
+select {
   font: inherit;
   color: inherit;
 }
@@ -172,50 +172,414 @@ h2 {
 .app {
   height: 100vh;
   display: flex;
+  flex-direction: column;
   overflow: hidden;
 }
-
-.rail {
-  flex: 0 0 84px;
-  background: var(--rail);
+.body {
+  flex: 1 1 auto;
+  min-height: 0;
   display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 14px 8px;
+}
+
+.topnav {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 10px 24px;
+  background: #fff;
+  border-bottom: 1px solid var(--line);
 }
 .brand {
   font-family: var(--head);
-  color: #fff;
   font-weight: 700;
-  font-size: 14px;
-  text-align: center;
-  line-height: 1.15;
-  padding-bottom: 10px;
+  font-size: 17px;
+  line-height: 1;
 }
-.rail nav {
+.brand span {
+  color: var(--teal);
+}
+.topnav nav {
   display: flex;
-  flex-direction: column;
   gap: 4px;
 }
-.rail-item {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-  color: #b6c6c3;
+.nav-item {
   background: none;
   border: 0;
-  padding: 10px 4px;
-  border-radius: 6px;
-  font-size: 12px;
+  border-radius: 8px;
+  padding: 8px 12px;
+  font-size: 14px;
+  color: var(--muted-foreground);
 }
-.rail-item:disabled {
-  color: #7f9692;
+.nav-item:hover {
+  color: var(--ink);
 }
-.rail-item[aria-current='page'] {
-  background: #1e4e49;
-  color: #fff;
+.nav-item[aria-current='page'] {
+  background: var(--accent);
+  color: var(--ink);
   font-weight: 600;
+}
+
+/* From/To airport picker: chips plus a typed search with a suggestion list */
+.ap {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  cursor: text;
+}
+/* div.ap outranks the .fbox box rule below, which stacks its content in a column. */
+.fbox > div.ap {
+  flex-direction: row;
+  justify-content: flex-start;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px;
+}
+.search .ap {
+  border: 1px solid #c5d3d0;
+  border-radius: 6px;
+  padding: 4px 6px;
+  min-height: 36px;
+  background: #fff;
+  font-weight: 400;
+}
+.search .ap:focus-within {
+  border-color: var(--teal);
+  box-shadow: 0 0 0 2px #b5dcd5;
+}
+.ap input,
+.search .ap input {
+  flex: 1 1 60px;
+  min-width: 60px;
+  min-height: 26px;
+  border: 0;
+  outline: 0;
+  padding: 0 4px;
+  background: transparent;
+}
+.ap-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: var(--accent);
+  border-radius: 6px;
+  padding: 2px 2px 2px 8px;
+  font-size: 13px;
+  font-weight: 400;
+  max-width: 100%;
+}
+.ap-city {
+  max-width: 140px;
+  color: var(--muted-foreground);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ap-chip button {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  flex: none;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--teal);
+}
+.ap-chip button:hover {
+  background: #c9ebe5;
+}
+.ap-list {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 10;
+  width: max(100%, 380px);
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  box-shadow: 0 12px 28px rgba(20, 48, 45, 0.16);
+}
+/* The side form scrolls, which would clip an overlay, so the list sits in the flow there. */
+.search .ap-list {
+  position: static;
+  width: 100%;
+  flex-basis: 100%;
+  box-shadow: none;
+  padding: 4px 0 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+}
+.ap-list li {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 400;
+}
+.ap-list li[aria-selected='true'] {
+  background: var(--accent);
+}
+.ap-list li > span:last-child {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.ap-code {
+  flex: none;
+  width: 44px;
+  text-align: center;
+  padding: 3px 0;
+  border-radius: 4px;
+  background: #e6eeec;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.ap-where {
+  font-weight: 600;
+}
+.ap-name {
+  font-size: 12px;
+  color: var(--muted-foreground);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ap-status {
+  flex-basis: 100%;
+  margin: 2px 4px 0;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--amber-ink);
+}
+
+/* Round trip / One way */
+.pills {
+  display: flex;
+  gap: 6px;
+}
+.pill {
+  border: 1px solid var(--line);
+  background: #fff;
+  border-radius: 999px;
+  padding: 6px 14px;
+  font-size: 13px;
+  color: var(--muted-foreground);
+}
+.pill[aria-pressed='true'] {
+  background: var(--accent);
+  border-color: #b5dcd5;
+  color: var(--ink);
+  font-weight: 700;
+}
+
+/* Search screen before the first search */
+.home {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.home-in {
+  max-width: 1000px;
+  margin: 0 auto;
+  padding: 40px 32px 48px;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+.hero {
+  text-align: center;
+}
+.hero .eyebrow {
+  margin: 0;
+  color: var(--teal);
+}
+.hero h1 {
+  margin: 10px 0 8px;
+  font-size: 40px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.hero p {
+  margin: 0;
+}
+.find {
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 20px 22px 22px;
+  box-shadow: 0 10px 30px rgba(20, 48, 45, 0.06);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.find-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.find-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: flex-start;
+}
+.fbox {
+  flex: 1 1 150px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.fbox > span:last-child,
+.fbox > .ap {
+  border: 1px solid #c5d3d0;
+  border-radius: 10px;
+  padding: 9px 14px;
+  min-height: 60px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  background: #fff;
+}
+.fbox > span:last-child:focus-within,
+.fbox > .ap:focus-within {
+  border-color: var(--teal);
+  box-shadow: 0 0 0 2px #b5dcd5;
+}
+.fbox input {
+  border: 0;
+  outline: 0;
+  padding: 0;
+  width: 100%;
+  font-size: 15px;
+  font-weight: 700;
+  background: transparent;
+}
+.find-go {
+  margin-top: 21px; /* level with the boxes, below their labels */
+  min-height: 60px;
+  padding: 0 28px;
+  border-radius: 10px;
+  font-size: 15px;
+}
+.quick {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.q {
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  text-align: left;
+  font-size: 14px;
+  min-width: 0;
+}
+.q:hover {
+  border-color: #b5dcd5;
+}
+.home-panels {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 16px;
+}
+.panel {
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.panel h2 {
+  font-size: 17px;
+}
+.panel-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+.panel-head p {
+  margin: 4px 0 0;
+}
+.panel-head .link {
+  white-space: nowrap;
+}
+.fares {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.fares button {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 6px;
+  border: 0;
+  border-top: 1px solid var(--line);
+  background: none;
+  text-align: left;
+  font-size: 14px;
+}
+.fares button:hover {
+  background: #f7faf9;
+}
+.fares button > span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.fares .fare {
+  align-items: flex-end;
+  flex: none;
+}
+.under {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--teal);
+}
+.over {
+  font-size: 12px;
+  font-weight: 700;
+  color: #9a3412;
+}
+.tips {
+  background: #f6ead9;
+  border-color: #ecdcc3;
+  color: #3d2a12;
+}
+.tips div {
+  font-size: 14px;
+  padding-top: 10px;
+  border-top: 1px solid #e8d6bd;
+}
+.tips p {
+  margin: 2px 0 0;
+  font-size: 13px;
+  color: #6b4e2a;
 }
 
 .search {
@@ -227,14 +591,16 @@ h2 {
   flex-direction: column;
   gap: 12px;
 }
-.search label {
+.search label,
+.search .field {
   display: flex;
   flex-direction: column;
   gap: 6px;
   font-size: 13px;
   font-weight: 600;
 }
-.search input {
+.search input,
+.search select {
   background: #fff;
   border: 1px solid #c5d3d0;
   border-radius: 6px;
@@ -761,4 +1127,155 @@ h2 {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+/* Results sidebar: Search / Filters tabs and the filter list */
+.tabs {
+  display: flex;
+  gap: 4px;
+  margin: -18px -16px 0;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--line);
+}
+.tabs button {
+  border: 0;
+  background: none;
+  padding: 14px 10px 10px;
+  color: var(--muted-foreground);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border-bottom: 2px solid transparent;
+}
+.tabs button[aria-pressed='true'] {
+  color: var(--ink);
+  font-weight: 700;
+  border-bottom-color: var(--teal);
+}
+.tabs .count {
+  background: var(--teal);
+  color: #fff;
+  border-radius: 999px;
+  padding: 0 7px;
+  font-size: 11px;
+  line-height: 18px;
+}
+.search.fpanel {
+  gap: 0;
+  padding-bottom: 0;
+}
+.filters {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: none; /* still scrolls by wheel, touchpad and keyboard */
+}
+.filters::-webkit-scrollbar {
+  display: none;
+}
+.filters[data-more='true'] {
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 48px), transparent);
+}
+.filters:focus-visible {
+  outline: 2px solid var(--teal);
+  outline-offset: -2px;
+}
+.fsec {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px 0;
+  border-top: 1px solid #e6eeec;
+}
+.fsec:first-child {
+  border-top: 0;
+}
+.fsec h3 {
+  margin: 0 0 2px;
+}
+.fsec .ck {
+  display: flex;
+  flex-direction: row;
+  font-weight: 400;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  min-height: 28px;
+}
+.fsec .ck input {
+  accent-color: var(--teal);
+  width: 16px;
+  height: 16px;
+  min-height: 0;
+  padding: 0;
+  margin: 0;
+}
+.fsec .ck span {
+  margin-left: auto;
+}
+.fsec .ck:has(input:disabled) {
+  color: var(--muted-foreground);
+}
+.frow {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.parts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  margin-top: 4px;
+}
+.parts button {
+  min-width: 0;
+  min-height: 32px;
+  border: 1px solid #c5d3d0;
+  border-radius: 6px;
+  background: #fff;
+  font-size: 12px;
+}
+.parts button[aria-pressed='true'] {
+  background: var(--teal);
+  border-color: var(--teal);
+  color: #fff;
+  font-weight: 600;
+}
+.filters-foot {
+  margin: 0;
+  padding: 12px 0 14px;
+  border-top: 1px solid var(--line);
+}
+.active-filters {
+  flex-basis: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.af {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 1px solid #b5dcd5;
+  background: #e3f4f1;
+  border-radius: 999px;
+  padding: 0 4px 0 12px;
+  min-height: 30px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.af button {
+  border: 0;
+  background: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+}
+.af button:hover {
+  background: #c9e8e2;
 }

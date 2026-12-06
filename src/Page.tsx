@@ -9,7 +9,7 @@ import {
 } from '@/components/ui/dialog';
 import { errText } from './Results';
 
-// A full-width screen next to the rail (Saved, Alerts, Persona).
+// A full-width screen under the top nav (Saved, Alerts, Persona).
 export function Page({
   title,
   sub,

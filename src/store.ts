@@ -41,7 +41,13 @@ async function read(): Promise<Data> {
   try {
     const d = JSON.parse(raw) as Partial<Data>;
     return {
-      saved: Array.isArray(d.saved) ? d.saved : [],
+      // Searches saved before currencies were added were all USD.
+      saved: Array.isArray(d.saved)
+        ? d.saved.map((s) => ({
+            ...s,
+            form: { ...s.form, currency: s.form.currency ?? 'USD' },
+          }))
+        : [],
       settings: cleanSettings(d.settings, fresh.settings),
       usage: d.usage ?? fresh.usage,
       log: Array.isArray(d.log) ? d.log : [],

@@ -89,7 +89,9 @@ export function SaveSearch({
                 </DialogDescription>
               </DialogHeader>
               <div className="grid gap-2">
-                <Label htmlFor="budget">Alert me at or below (USD)</Label>
+                <Label htmlFor="budget">
+                  Alert me at or below ({formOf(q.query).currency})
+                </Label>
                 <Input
                   id="budget"
                   type="number"
@@ -246,7 +248,7 @@ function SavedCard({
           <span>
             {s.budget === null
               ? 'No budget set'
-              : `Alert at or below ${money(s.budget, 'USD')}`}{' '}
+              : `Alert at or below ${money(s.budget, s.form.currency)}`}{' '}
             <button
               className="link"
               onClick={() =>
@@ -271,7 +273,7 @@ function SavedCard({
                 setBudget(null);
             }}
           >
-            <Label htmlFor={`b-${s.id}`}>Budget (USD)</Label>
+            <Label htmlFor={`b-${s.id}`}>Budget ({s.form.currency})</Label>
             <Input
               id={`b-${s.id}`}
               type="number"

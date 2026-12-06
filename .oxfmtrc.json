@@ -2,5 +2,5 @@
   "singleQuote": true,
   "printWidth": 80,
   "sortPackageJson": false,
-  "ignorePatterns": ["*.md", "fixtures/"]
+  "ignorePatterns": ["*.md", "fixtures/", "src/airports.json"]
 }

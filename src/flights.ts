@@ -48,17 +48,21 @@ export type PriceInsight = {
   level: string | null;
   typical: [number, number] | null;
 };
+export const CURRENCIES = ['USD', 'INR', 'AED'] as const;
+export type Currency = (typeof CURRENCIES)[number];
 export type SearchQuery = {
   from: string[];
   to: string[];
   date: string;
   back: string | null; // return date; null = one way
+  currency: Currency; // SerpApi returns Google's prices in it; no conversion
 };
 export type SearchForm = {
   from: string;
   to: string;
   date: string;
   back: string;
+  currency: string;
 };
 export type SearchResult = {
   currency: string | null;
@@ -253,6 +257,7 @@ export function validateQuery(
       to: [...new Set(to)],
       date: input.date,
       back,
+      currency: CURRENCIES.find((c) => c === input.currency) ?? 'USD',
     },
   };
 }
@@ -263,7 +268,7 @@ export function serpParams(q: SearchQuery): Record<string, string> {
     engine: 'google_flights',
     hl: 'en',
     gl: 'us',
-    currency: 'USD',
+    currency: q.currency,
     departure_id: q.from.join(','),
     arrival_id: q.to.join(','),
     outbound_date: q.date,

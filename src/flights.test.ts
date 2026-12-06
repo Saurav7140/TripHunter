@@ -82,7 +82,13 @@ test('keeps missing data missing instead of guessing', () => {
 
 test('validates the search form', () => {
   const ok = validateQuery(
-    { from: 'jfk', to: 'DEL, bom DEL', date: '2027-03-10', back: '' },
+    {
+      from: 'jfk',
+      to: 'DEL, bom DEL',
+      date: '2027-03-10',
+      back: '',
+      currency: 'INR',
+    },
     '2026-12-06',
   );
   assert.deepEqual(ok, {
@@ -91,11 +97,12 @@ test('validates the search form', () => {
       to: ['DEL', 'BOM'],
       date: '2027-03-10',
       back: null,
+      currency: 'INR',
     },
   });
   const rt = (back: string) =>
     validateQuery(
-      { from: 'JFK', to: 'DEL', date: '2027-03-10', back },
+      { from: 'JFK', to: 'DEL', date: '2027-03-10', back, currency: 'GBP' },
       '2026-12-06',
     );
   assert.deepEqual(rt('2027-03-24'), {
@@ -104,6 +111,7 @@ test('validates the search form', () => {
       to: ['DEL'],
       date: '2027-03-10',
       back: '2027-03-24',
+      currency: 'USD', // unsupported currency falls back to USD
     },
   });
   assert.ok('error' in rt('2027-03-09'));
@@ -111,28 +119,46 @@ test('validates the search form', () => {
   assert.ok(
     'error' in
       validateQuery(
-        { from: 'JFKX', to: 'DEL', date: '2027-03-10', back: '' },
+        {
+          from: 'JFKX',
+          to: 'DEL',
+          date: '2027-03-10',
+          back: '',
+          currency: 'USD',
+        },
         '2026-12-06',
       ),
   );
   assert.ok(
     'error' in
       validateQuery(
-        { from: 'JFK', to: 'JFK', date: '2027-03-10', back: '' },
+        {
+          from: 'JFK',
+          to: 'JFK',
+          date: '2027-03-10',
+          back: '',
+          currency: 'USD',
+        },
         '2026-12-06',
       ),
   );
   assert.ok(
     'error' in
       validateQuery(
-        { from: 'JFK', to: 'DEL', date: '2026-01-01', back: '' },
+        {
+          from: 'JFK',
+          to: 'DEL',
+          date: '2026-01-01',
+          back: '',
+          currency: 'USD',
+        },
         '2026-12-06',
       ),
   );
   assert.ok(
     'error' in
       validateQuery(
-        { from: '', to: 'DEL', date: '2027-03-10', back: '' },
+        { from: '', to: 'DEL', date: '2027-03-10', back: '', currency: 'USD' },
         '2026-12-06',
       ),
   );
@@ -145,6 +171,7 @@ test('filters to the requested airports', () => {
     to: ['BOM'],
     date: '2027-03-10',
     back: null,
+    currency: 'USD',
   });
   assert.equal(bom.length, 5);
   assert.equal(
@@ -153,6 +180,7 @@ test('filters to the requested airports', () => {
       to: ['BOM'],
       date: '2027-03-10',
       back: null,
+      currency: 'USD',
     }).length,
     0,
   );
@@ -232,12 +260,13 @@ test('builds SerpApi parameters', () => {
     to: ['DEL'],
     date: '2027-03-10',
     back: null,
+    currency: 'AED' as const,
   };
   assert.deepEqual(serpParams(q), {
     engine: 'google_flights',
     hl: 'en',
     gl: 'us',
-    currency: 'USD',
+    currency: 'AED',
     departure_id: 'JFK,EWR',
     arrival_id: 'DEL',
     outbound_date: '2027-03-10',

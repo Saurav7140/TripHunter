@@ -14,7 +14,13 @@ import { seal, unseal } from './vault.ts';
 
 const saved = (over: Partial<Saved> = {}): Saved => ({
   id: 'a',
-  form: { from: 'JFK', to: 'DEL, BOM', date: '2027-03-10', back: '' },
+  form: {
+    from: 'JFK',
+    to: 'DEL, BOM',
+    date: '2027-03-10',
+    back: '',
+    currency: 'USD',
+  },
   budget: 400,
   watch: true,
   created: '2026-12-01T00:00:00.000Z',

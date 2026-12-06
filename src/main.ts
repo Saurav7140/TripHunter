@@ -141,6 +141,7 @@ function queryOf(input: unknown): SearchQuery {
       to: text(form.to),
       date: text(form.date),
       back: text(form.back),
+      currency: text(form.currency),
     },
     today,
   );
