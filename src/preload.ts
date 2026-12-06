@@ -6,6 +6,15 @@ import type {
   SearchResult,
   TicketPart,
 } from './flights';
+import type {
+  Channel,
+  MonitorState,
+  PersonaField,
+  PersonaStatus,
+  Saved,
+  SecretName,
+  Settings,
+} from './saved';
 
 // The only API the UI gets; the SerpApi key and Persona data stay in the main process.
 const api = {
@@ -27,6 +36,56 @@ const api = {
   saveKey: (key: string): Promise<KeyStatus> =>
     ipcRenderer.invoke('key:save', key),
   removeKey: (): Promise<void> => ipcRenderer.invoke('key:remove'),
+
+  saved: (): Promise<Saved[]> => ipcRenderer.invoke('saved:list'),
+  save: (form: SearchForm, budget: number | null): Promise<Saved> =>
+    ipcRenderer.invoke('saved:add', form, budget),
+  updateSaved: (
+    id: string,
+    patch: { budget?: number | null; watch?: boolean },
+  ): Promise<Saved> => ipcRenderer.invoke('saved:update', id, patch),
+  removeSaved: (id: string): Promise<void> =>
+    ipcRenderer.invoke('saved:remove', id),
+  check: (id: string): Promise<Saved> => ipcRenderer.invoke('saved:check', id),
+  // Saved searches, alerts or the searches-left count changed in main (e.g. a background check).
+  onChanged: (cb: () => void) => {
+    const f = () => cb();
+    ipcRenderer.on('data:changed', f);
+    return () => void ipcRenderer.off('data:changed', f);
+  },
+
+  monitor: (): Promise<MonitorState> => ipcRenderer.invoke('monitor:state'),
+  saveMonitor: (s: Settings): Promise<MonitorState> =>
+    ipcRenderer.invoke('monitor:save', s),
+  saveSecret: (name: SecretName, value: string): Promise<MonitorState> =>
+    ipcRenderer.invoke('monitor:secret', name, value),
+  testAlert: (channel: Channel): Promise<string> =>
+    ipcRenderer.invoke('monitor:test', channel),
+  runChecks: (): Promise<void> => ipcRenderer.invoke('monitor:run'),
+
+  persona: (): Promise<PersonaStatus> => ipcRenderer.invoke('persona:status'),
+  createPersona: (pass: string): Promise<PersonaStatus> =>
+    ipcRenderer.invoke('persona:create', pass),
+  unlockPersona: (pass: string): Promise<PersonaStatus> =>
+    ipcRenderer.invoke('persona:unlock', pass),
+  lockPersona: (): Promise<void> => ipcRenderer.invoke('persona:lock'),
+  setField: (field: PersonaField, value: string): Promise<PersonaStatus> =>
+    ipcRenderer.invoke('persona:set', field, value),
+  reveal: (field: PersonaField): Promise<string | null> =>
+    ipcRenderer.invoke('persona:reveal', field),
+  copyField: (field: PersonaField): Promise<void> =>
+    ipcRenderer.invoke('persona:copy', field),
+  exportPersona: (): Promise<boolean> => ipcRenderer.invoke('persona:export'),
+  importPersona: (pass: string): Promise<PersonaStatus | null> =>
+    ipcRenderer.invoke('persona:import', pass),
+  deletePersona: (): Promise<PersonaStatus> =>
+    ipcRenderer.invoke('persona:delete'),
+  // The vault locked itself (idle, window hidden, screen locked).
+  onPersonaChanged: (cb: () => void) => {
+    const f = () => cb();
+    ipcRenderer.on('persona:changed', f);
+    return () => void ipcRenderer.off('persona:changed', f);
+  },
 };
 export type Api = typeof api;
 contextBridge.exposeInMainWorld('triphunter', api);

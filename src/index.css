@@ -639,6 +639,95 @@ h2 {
 .shade {
   display: none;
 }
+
+/* Saved, Alerts and Persona screens */
+.page {
+  max-width: 880px;
+  padding: 16px 20px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.link {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--teal);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.danger {
+  background: #9b1c1c;
+  color: #fff;
+  border: 0;
+  border-radius: 6px;
+  min-height: 36px;
+  padding: 0 14px;
+  font-weight: 600;
+  font-size: 14px;
+}
+.history summary {
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 13px;
+  color: var(--teal);
+}
+.history table {
+  width: 100%;
+  margin-top: 8px;
+  border-collapse: collapse;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.history th,
+.history td {
+  text-align: left;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--line);
+}
+.history th {
+  font-weight: 600;
+  color: var(--muted-foreground);
+}
+.channel {
+  border: 0;
+  border-top: 1px solid var(--line);
+  margin: 0;
+  padding: 12px 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.channel legend {
+  font-weight: 600;
+  float: left;
+  width: 100%;
+  margin-bottom: 0;
+}
+.save-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  padding: 10px 0;
+  background: var(--ground);
+  border-top: 1px solid var(--line);
+}
+.persona-row {
+  display: grid;
+  grid-template-columns: 160px minmax(0, 1fr) auto;
+  gap: 8px 16px;
+  align-items: center;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+.persona-row:first-child {
+  border-top: 0;
+}
 @media (max-width: 1180px) {
   .pane {
     position: fixed;
@@ -663,5 +752,13 @@ h2 {
     transition:
       border-color 120ms,
       background-color 120ms;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
   }
 }

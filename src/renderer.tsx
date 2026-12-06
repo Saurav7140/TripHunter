@@ -28,9 +28,13 @@ import {
   time,
 } from './Results';
 import { Details, ReturnPreview } from './Details';
+import { SaveSearch, SavedView } from './SavedView';
+import { AlertsView } from './AlertsView';
+import { PersonaView } from './PersonaView';
+import type { Saved } from './saved';
 import { cn } from '@/lib/utils';
 
-type View = 'Search' | 'Settings';
+type View = 'Search' | 'Saved' | 'Alerts' | 'Persona' | 'Settings';
 // A picked round trip; `returns` is the list it came from, so changing the return costs no search.
 type Pair = {
   out: Itinerary;
@@ -69,8 +73,7 @@ function Steps() {
   );
 }
 
-const icons: Record<string, string> = {
-  Home: 'M3 11l9-7 9 7v9H3z',
+const icons: Record<View, string> = {
   Search: 'M11 4a7 7 0 100 14 7 7 0 000-14zM20 20l-4-4',
   Saved: 'M6 3h12v18l-6-4-6 4z',
   Alerts: 'M6 16V11a6 6 0 0112 0v5l2 2H4zM10 21h4',
@@ -89,14 +92,11 @@ function Rail({ view, onView }: { view: View; onView: (v: View) => void }) {
       </div>
       <nav aria-label="Main">
         {Object.entries(icons).map(([name, d]) => {
-          const ready = name === 'Search' || name === 'Settings';
           return (
             <button
               key={name}
               className="rail-item"
               aria-current={name === view ? 'page' : undefined}
-              disabled={!ready}
-              title={ready ? undefined : 'Coming in a later phase'}
               onClick={() => onView(name as View)}
             >
               <svg
@@ -241,23 +241,38 @@ function App() {
   const [editing, setEditing] = useState(false);
   const [searched, setSearched] = useState<SearchForm>(form);
 
+  const [saved, setSaved] = useState<Saved[] | null>(null);
+
   const refresh = useCallback(() => {
     window.triphunter
       .status()
       .then(setStatus)
       .catch(() => {});
   }, []);
-  useEffect(refresh, [refresh]);
+  const reloadSaved = useCallback(() => {
+    window.triphunter
+      .saved()
+      .then(setSaved)
+      .catch(() => {});
+  }, []);
+  useEffect(() => {
+    refresh();
+    reloadSaved();
+    // A background check changed saved searches and spent searches.
+    return window.triphunter.onChanged(() => {
+      refresh();
+      reloadSaved();
+    });
+  }, [refresh, reloadSaved]);
 
-  async function onSearch(e: React.FormEvent) {
-    e.preventDefault();
-    const checked = validateQuery(form, new Date().toLocaleDateString('en-CA'));
+  async function runSearch(f: SearchForm) {
+    const checked = validateQuery(f, new Date().toLocaleDateString('en-CA'));
     if ('error' in checked) return setError(checked.error);
     setError(null);
     setLoading(true);
     try {
-      setResult(await window.triphunter.search(form));
-      setSearched(form);
+      setResult(await window.triphunter.search(f));
+      setSearched(f);
       closeReturns();
       setPair(null);
       setUndo(null);
@@ -270,6 +285,11 @@ function App() {
       setLoading(false);
       refresh();
     }
+  }
+
+  function onSearch(e: React.FormEvent) {
+    e.preventDefault();
+    runSearch(form);
   }
 
   function closeReturns() {
@@ -348,417 +368,467 @@ function App() {
           setSelectedId(null);
         }}
       />
-      {panelShown &&
-        (view === 'Settings' ? (
-          <Settings
-            status={status}
-            onStatus={(s) => {
-              // Results from the other mode carry tokens the new mode can't use.
-              if (s.live !== status?.live) {
-                setResult(null);
-                closeReturns();
-                setPair(null);
-                setUndo(null);
-                setSelectedId(null);
-              }
-              setStatus(s);
-            }}
-          />
-        ) : (
-          <form
-            className="search scroll"
-            aria-labelledby="search-h"
-            onSubmit={onSearch}
-          >
-            <h1 id="search-h">Search</h1>
-            <label>
-              From airports
-              <input value={form.from} onChange={field('from')} />
-            </label>
-            <label>
-              To airports
-              <input
-                value={form.to}
-                onChange={field('to')}
-                aria-describedby="to-hint"
+      {view === 'Saved' ? (
+        <SavedView
+          saved={saved}
+          live={!!status?.live}
+          onReload={reloadSaved}
+          onSearch={() => setView('Search')}
+          onOpen={(f) => {
+            setForm(f);
+            setView('Search');
+            setEditing(false);
+            runSearch(f);
+          }}
+        />
+      ) : view === 'Alerts' ? (
+        <AlertsView live={!!status?.live} saved={saved} />
+      ) : view === 'Persona' ? (
+        <PersonaView />
+      ) : (
+        <>
+          {panelShown &&
+            (view === 'Settings' ? (
+              <Settings
+                status={status}
+                onStatus={(s) => {
+                  // Results from the other mode carry tokens the new mode can't use.
+                  if (s.live !== status?.live) {
+                    setResult(null);
+                    closeReturns();
+                    setPair(null);
+                    setUndo(null);
+                    setSelectedId(null);
+                  }
+                  setStatus(s);
+                }}
               />
-            </label>
-            <span id="to-hint" className="muted small">
-              Commas between codes. All count as 1 search.
-            </span>
-            <label>
-              Depart
-              <input type="date" value={form.date} onChange={field('date')} />
-            </label>
-            <label>
-              Return
-              <input
-                type="date"
-                value={form.back}
-                min={form.date}
-                onChange={field('back')}
-                aria-describedby="back-hint"
-              />
-            </label>
-            <span id="back-hint" className="muted small">
-              Leave empty for one way.
-            </span>
-            {error && (
-              <p className="error" role="alert">
-                {error}
-              </p>
-            )}
-            <button className="primary" disabled={loading}>
-              {loading ? 'Searching…' : 'Search flights'}
-            </button>
-            {shownResult?.insight && (
-              <div className="insight">
-                <span className="eyebrow">Google price insight</span>
-                <span className="insight-level">
-                  Prices are {shownResult.insight.level ?? 'unrated'}
-                </span>
-                <span className="small">
-                  Lowest{' '}
-                  {money(shownResult.insight.lowest, shownResult.currency)}.
-                  {shownResult.insight.typical &&
-                    ` Typical ${money(shownResult.insight.typical[0], shownResult.currency)}–${money(shownResult.insight.typical[1], shownResult.currency)}.`}{' '}
-                  An estimate, not a forecast.
-                </span>
-              </div>
-            )}
-            {status?.live ? (
-              <p className="live" role="status">
-                <strong>Live</strong> · Google Flights via SerpApi
-                {status.searchesLeft !== null &&
-                  ` · ${status.searchesLeft} searches left this month`}
-              </p>
             ) : (
-              <p className="sample" role="status">
-                <strong>Sample data</strong>
-                {result?.savedAt
-                  ? `, saved ${result.savedAt.slice(0, 10)}`
-                  : ''}
-                . Not live. Add a SerpApi key in Settings for live flights.
-              </p>
-            )}
-          </form>
-        ))}
-
-      <main className="results">
-        <div className="results-head">
-          <div>
-            <h2>{result ? route : 'Flights'}</h2>
-            <p className="muted small">
-              {result
-                ? `${shown.length} ${step}${shown.length === 1 ? '' : 's'} · ${searched.back ? `${searched.date} – ${searched.back}` : searched.date}${fetched} · times are local. ${searched.back ? 'Choose an outbound flight, then pick its return. ' : ''}Top pick = Google Flights' ranking by price, duration and stops.`
-                : 'Search to see flights.'}
-            </p>
-            {!panelShown && (
-              <div className="folded">
-                <button className="ghost" onClick={() => setEditing(true)}>
-                  Edit search
+              <form
+                className="search scroll"
+                aria-labelledby="search-h"
+                onSubmit={onSearch}
+              >
+                <h1 id="search-h">Search</h1>
+                <label>
+                  From airports
+                  <input value={form.from} onChange={field('from')} />
+                </label>
+                <label>
+                  To airports
+                  <input
+                    value={form.to}
+                    onChange={field('to')}
+                    aria-describedby="to-hint"
+                  />
+                </label>
+                <span id="to-hint" className="muted small">
+                  Commas between codes. All count as 1 search.
+                </span>
+                <label>
+                  Depart
+                  <input
+                    type="date"
+                    value={form.date}
+                    onChange={field('date')}
+                  />
+                </label>
+                <label>
+                  Return
+                  <input
+                    type="date"
+                    value={form.back}
+                    min={form.date}
+                    onChange={field('back')}
+                    aria-describedby="back-hint"
+                  />
+                </label>
+                <span id="back-hint" className="muted small">
+                  Leave empty for one way.
+                </span>
+                {error && (
+                  <p className="error" role="alert">
+                    {error}
+                  </p>
+                )}
+                <button className="primary" disabled={loading}>
+                  {loading ? 'Searching…' : 'Search flights'}
                 </button>
-                {result?.sample && (
-                  <span className="sample-tag">Sample data · not live</span>
+                {shownResult?.insight && (
+                  <div className="insight">
+                    <span className="eyebrow">Google price insight</span>
+                    <span className="insight-level">
+                      Prices are {shownResult.insight.level ?? 'unrated'}
+                    </span>
+                    <span className="small">
+                      Lowest{' '}
+                      {money(shownResult.insight.lowest, shownResult.currency)}.
+                      {shownResult.insight.typical &&
+                        ` Typical ${money(shownResult.insight.typical[0], shownResult.currency)}–${money(shownResult.insight.typical[1], shownResult.currency)}.`}{' '}
+                      An estimate, not a forecast.
+                    </span>
+                  </div>
+                )}
+                {status?.live ? (
+                  <p className="live" role="status">
+                    <strong>Live</strong> · Google Flights via SerpApi
+                    {status.searchesLeft !== null &&
+                      ` · ${status.searchesLeft} searches left this month`}
+                  </p>
+                ) : (
+                  <p className="sample" role="status">
+                    <strong>Sample data</strong>
+                    {result?.savedAt
+                      ? `, saved ${result.savedAt.slice(0, 10)}`
+                      : ''}
+                    . Not live. Add a SerpApi key in Settings for live flights.
+                  </p>
+                )}
+              </form>
+            ))}
+
+          <main className="results">
+            <div className="results-head">
+              <div>
+                <h2>{result ? route : 'Flights'}</h2>
+                <p className="muted small">
+                  {result
+                    ? `${shown.length} ${step}${shown.length === 1 ? '' : 's'} · ${searched.back ? `${searched.date} – ${searched.back}` : searched.date}${fetched} · times are local. ${searched.back ? 'Choose an outbound flight, then pick its return. ' : ''}Top pick = Google Flights' ranking by price, duration and stops.`
+                    : 'Search to see flights.'}
+                </p>
+                {result && (
+                  <div className="folded">
+                    {!panelShown && (
+                      <button
+                        className="ghost"
+                        onClick={() => setEditing(true)}
+                      >
+                        Edit search
+                      </button>
+                    )}
+                    <SaveSearch
+                      form={searched}
+                      saved={saved}
+                      live={!result.sample}
+                      onSaved={reloadSaved}
+                      onGo={() => setView('Saved')}
+                    />
+                    {!panelShown && result.sample && (
+                      <span className="sample-tag">Sample data · not live</span>
+                    )}
+                  </div>
                 )}
               </div>
-            )}
-          </div>
-          {all.length > 0 && (
-            <div className="chips" role="group" aria-label="Filter and sort">
-              {['all', ...airports].map((c) => (
-                <button
-                  key={c}
-                  className="chip"
-                  aria-pressed={arrival === c}
-                  onClick={() => setArrival(c)}
+              {all.length > 0 && (
+                <div
+                  className="chips"
+                  role="group"
+                  aria-label="Filter and sort"
                 >
-                  {c === 'all' ? 'All' : c}{' '}
-                  {c === 'all'
-                    ? all.length
-                    : all.filter((it) => toOf(it) === c).length}
-                </button>
-              ))}
-              <button
-                className="chip"
-                aria-pressed={sort === 'price'}
-                onClick={() => setSort('price')}
-              >
-                Cheapest
-              </button>
-              <button
-                className="chip"
-                aria-pressed={sort === 'duration'}
-                onClick={() => setSort('duration')}
-              >
-                Fastest
-              </button>
+                  {['all', ...airports].map((c) => (
+                    <button
+                      key={c}
+                      className="chip"
+                      aria-pressed={arrival === c}
+                      onClick={() => setArrival(c)}
+                    >
+                      {c === 'all' ? 'All' : c}{' '}
+                      {c === 'all'
+                        ? all.length
+                        : all.filter((it) => toOf(it) === c).length}
+                    </button>
+                  ))}
+                  <button
+                    className="chip"
+                    aria-pressed={sort === 'price'}
+                    onClick={() => setSort('price')}
+                  >
+                    Cheapest
+                  </button>
+                  <button
+                    className="chip"
+                    aria-pressed={sort === 'duration'}
+                    onClick={() => setSort('duration')}
+                  >
+                    Fastest
+                  </button>
+                </div>
+              )}
             </div>
-          )}
-        </div>
-        <div className="list scroll">
-          {result && shown.length === 0 && (
-            <p className="empty">No flights found. {result.note}</p>
-          )}
-          <ul>
-            {(pair
-              ? [...shown].sort(
-                  (a, b) => +(b.id === pair.out.id) - +(a.id === pair.out.id),
-                )
-              : shown
-            ).map((it) => {
-              const tag =
-                it.price !== null && it.price === lowest
-                  ? 'Lowest price shown'
-                  : it.topPick
-                    ? 'Google top pick'
-                    : null;
-              const details = () => {
-                setSelectedId(it.id);
-                setEditing(false);
-              };
-              const card = {
-                it,
-                currency: result!.currency,
-                trip,
-                selected: it.id === selectedId,
-                action: 'Show details',
-                onSelect: details,
-              };
-              if (!searched.back)
-                return (
-                  <ResultCard
-                    key={it.id}
-                    {...card}
-                    tag={tag}
-                    actions={
-                      <button className="primary" onClick={details}>
-                        View details
-                      </button>
-                    }
-                  />
-                );
-              const open = outbound?.id === it.id;
-              const picked = pair?.out.id === it.id ? pair : null;
-              const loadingThis = loadingId === it.id;
-              return (
-                <ResultCard
-                  key={it.id}
-                  {...card}
-                  ret={picked?.ret}
-                  kinds={['Outbound', 'Return']}
-                  from={!picked}
-                  dim={!!outbound && !open}
-                  pending={
-                    picked || open
-                      ? null
-                      : [
-                          `Return · ${day(searched.back)} · ${searched.to.toUpperCase().replace(/\s*,\s*/g, ' or ')} → ${searched.from.toUpperCase()}`,
-                          'Not chosen yet. Choose a return to see its times and the exact total.',
-                        ]
-                  }
-                  tag={picked ? 'Your round trip' : tag}
-                  actions={
-                    picked ? (
-                      <>
-                        <button className="primary" onClick={details}>
-                          View details
-                        </button>
-                        <button
-                          className="ghost"
-                          onClick={() => {
-                            setOutbound(picked.out);
-                            setReturns(picked.returns);
-                            setPair(null);
-                            setUndo(null);
-                            setSelectedId(null);
-                          }}
-                        >
-                          Change return
-                        </button>
-                      </>
-                    ) : open ? (
-                      <button className="ghost" onClick={closeReturns}>
-                        Change outbound
-                      </button>
-                    ) : (
-                      <>
-                        <button
-                          className="primary"
-                          disabled={loadingThis || !it.departureToken}
-                          onClick={() => openReturns(it)}
-                        >
-                          {loadingThis ? 'Loading…' : 'Return flights'}
-                        </button>
-                        <button className="ghost" onClick={details}>
-                          View details
-                        </button>
-                        {returnError?.id === it.id ? (
-                          <p className="error" role="alert">
-                            {returnError.text}
-                          </p>
-                        ) : (
-                          !result!.sample && (
-                            <span className="muted small">
-                              Return flights use 1 search
-                            </span>
-                          )
-                        )}
-                      </>
+            <div className="list scroll">
+              {result && shown.length === 0 && (
+                <p className="empty">No flights found. {result.note}</p>
+              )}
+              <ul>
+                {(pair
+                  ? [...shown].sort(
+                      (a, b) =>
+                        +(b.id === pair.out.id) - +(a.id === pair.out.id),
                     )
-                  }
-                >
-                  {open && returns && (
-                    <>
-                      <Steps />
-                      <div className="returns">
-                        <span className="small">
-                          <strong>Step 2 · Pick your return</strong> ·{' '}
-                          {day(searched.back)} · each price is the total for
-                          both flights
-                        </span>
-                        {returns.itineraries.length === 0 && (
-                          <p className="empty">
-                            No return flights found. {returns.note}
-                          </p>
-                        )}
-                        <ul aria-label="Return flights">
-                          {[...returns.itineraries]
-                            .sort(byKey('price'))
-                            .map((r) => {
-                              const plus = dayOffset(departOf(r), arriveOf(r));
-                              const more =
-                                r.price !== null && r.price > cheapestReturn
-                                  ? r.price - cheapestReturn
-                                  : null;
-                              const name = `${airlinesOf(r)} return, ${time(departOf(r))} ${fromOf(r) ?? ''}, ${money(r.price, returns.currency)} total`;
-                              return (
-                                <li
-                                  key={r.id}
-                                  className="flex flex-wrap items-center gap-x-5 gap-y-2 rounded-md border bg-card px-3 py-2.5"
-                                >
-                                  <span className="flex min-w-0 flex-[1_1_220px] flex-col gap-0.5">
-                                    <span>
-                                      <strong>{time(departOf(r))}</strong>{' '}
-                                      {fromOf(r)} →{' '}
-                                      <strong>{time(arriveOf(r))}</strong>
-                                      {plus ? (
-                                        <sup className="text-[#8a4b00]">
-                                          {' '}
-                                          +{plus}
-                                        </sup>
-                                      ) : null}{' '}
-                                      {toOf(r)}
-                                    </span>
-                                    <span className="muted small">
-                                      {formatMinutes(r.minutes)} · {stopsOf(r)}
-                                    </span>
-                                  </span>
-                                  <span className="flex min-w-0 flex-[0_1_150px] flex-col gap-0.5">
-                                    <span className="airline">
-                                      {airlinesOf(r)}
-                                    </span>
-                                    <span className="muted small">
-                                      {r.legs
-                                        .map((l) => l.flightNumber ?? '?')
-                                        .join(' · ')}
-                                    </span>
-                                  </span>
-                                  <span className="flex flex-[0_0_110px] flex-col">
-                                    <span>
-                                      <strong className="text-base">
-                                        {money(r.price, returns.currency)}
-                                      </strong>{' '}
-                                      <span className="muted small">total</span>
-                                    </span>
-                                    {r.price === cheapestReturn ? (
-                                      <span className="tag low">Cheapest</span>
-                                    ) : more !== null ? (
-                                      <span className="muted small">
-                                        +{money(more, returns.currency)}
+                  : shown
+                ).map((it) => {
+                  const tag =
+                    it.price !== null && it.price === lowest
+                      ? 'Lowest price shown'
+                      : it.topPick
+                        ? 'Google top pick'
+                        : null;
+                  const details = () => {
+                    setSelectedId(it.id);
+                    setEditing(false);
+                  };
+                  const card = {
+                    it,
+                    currency: result!.currency,
+                    trip,
+                    selected: it.id === selectedId,
+                    action: 'Show details',
+                    onSelect: details,
+                  };
+                  if (!searched.back)
+                    return (
+                      <ResultCard
+                        key={it.id}
+                        {...card}
+                        tag={tag}
+                        actions={
+                          <button className="primary" onClick={details}>
+                            View details
+                          </button>
+                        }
+                      />
+                    );
+                  const open = outbound?.id === it.id;
+                  const picked = pair?.out.id === it.id ? pair : null;
+                  const loadingThis = loadingId === it.id;
+                  return (
+                    <ResultCard
+                      key={it.id}
+                      {...card}
+                      ret={picked?.ret}
+                      kinds={['Outbound', 'Return']}
+                      from={!picked}
+                      dim={!!outbound && !open}
+                      pending={
+                        picked || open
+                          ? null
+                          : [
+                              `Return · ${day(searched.back)} · ${searched.to.toUpperCase().replace(/\s*,\s*/g, ' or ')} → ${searched.from.toUpperCase()}`,
+                              'Not chosen yet. Choose a return to see its times and the exact total.',
+                            ]
+                      }
+                      tag={picked ? 'Your round trip' : tag}
+                      actions={
+                        picked ? (
+                          <>
+                            <button className="primary" onClick={details}>
+                              View details
+                            </button>
+                            <button
+                              className="ghost"
+                              onClick={() => {
+                                setOutbound(picked.out);
+                                setReturns(picked.returns);
+                                setPair(null);
+                                setUndo(null);
+                                setSelectedId(null);
+                              }}
+                            >
+                              Change return
+                            </button>
+                          </>
+                        ) : open ? (
+                          <button className="ghost" onClick={closeReturns}>
+                            Change outbound
+                          </button>
+                        ) : (
+                          <>
+                            <button
+                              className="primary"
+                              disabled={loadingThis || !it.departureToken}
+                              onClick={() => openReturns(it)}
+                            >
+                              {loadingThis ? 'Loading…' : 'Return flights'}
+                            </button>
+                            <button className="ghost" onClick={details}>
+                              View details
+                            </button>
+                            {returnError?.id === it.id ? (
+                              <p className="error" role="alert">
+                                {returnError.text}
+                              </p>
+                            ) : (
+                              !result!.sample && (
+                                <span className="muted small">
+                                  Return flights use 1 search
+                                </span>
+                              )
+                            )}
+                          </>
+                        )
+                      }
+                    >
+                      {open && returns && (
+                        <>
+                          <Steps />
+                          <div className="returns">
+                            <span className="small">
+                              <strong>Step 2 · Pick your return</strong> ·{' '}
+                              {day(searched.back)} · each price is the total for
+                              both flights
+                            </span>
+                            {returns.itineraries.length === 0 && (
+                              <p className="empty">
+                                No return flights found. {returns.note}
+                              </p>
+                            )}
+                            <ul aria-label="Return flights">
+                              {[...returns.itineraries]
+                                .sort(byKey('price'))
+                                .map((r) => {
+                                  const plus = dayOffset(
+                                    departOf(r),
+                                    arriveOf(r),
+                                  );
+                                  const more =
+                                    r.price !== null && r.price > cheapestReturn
+                                      ? r.price - cheapestReturn
+                                      : null;
+                                  const name = `${airlinesOf(r)} return, ${time(departOf(r))} ${fromOf(r) ?? ''}, ${money(r.price, returns.currency)} total`;
+                                  return (
+                                    <li
+                                      key={r.id}
+                                      className="flex flex-wrap items-center gap-x-5 gap-y-2 rounded-md border bg-card px-3 py-2.5"
+                                    >
+                                      <span className="flex min-w-0 flex-[1_1_220px] flex-col gap-0.5">
+                                        <span>
+                                          <strong>{time(departOf(r))}</strong>{' '}
+                                          {fromOf(r)} →{' '}
+                                          <strong>{time(arriveOf(r))}</strong>
+                                          {plus ? (
+                                            <sup className="text-[#8a4b00]">
+                                              {' '}
+                                              +{plus}
+                                            </sup>
+                                          ) : null}{' '}
+                                          {toOf(r)}
+                                        </span>
+                                        <span className="muted small">
+                                          {formatMinutes(r.minutes)} ·{' '}
+                                          {stopsOf(r)}
+                                        </span>
                                       </span>
-                                    ) : null}
-                                  </span>
-                                  <span className="flex gap-2">
-                                    <button
-                                      className="ghost"
-                                      aria-label={`Preview ${name}`}
-                                      onClick={() => setPreview(r)}
-                                    >
-                                      Preview
-                                    </button>
-                                    <button
-                                      className="primary"
-                                      aria-label={`Pick ${name}`}
-                                      onClick={() => pick(r, null)}
-                                    >
-                                      Pick
-                                    </button>
-                                  </span>
-                                </li>
-                              );
-                            })}
-                        </ul>
-                      </div>
-                    </>
-                  )}
-                </ResultCard>
-              );
-            })}
-          </ul>
-        </div>
-        {undo && (
-          <div
-            role="status"
-            className="mx-5 mb-4 flex items-center justify-between gap-4 rounded-lg bg-sidebar px-4 py-2.5 text-sm text-sidebar-foreground"
-          >
-            <span>
-              Your round trip is now the{' '}
-              {money(undo.now.ret.price, undo.now.returns.currency)}{' '}
-              {airlinesOf(undo.now.out)} pair. The{' '}
-              {money(undo.old.ret.price, undo.old.returns.currency)}{' '}
-              {airlinesOf(undo.old.out)} pair was cleared.
-            </span>
-            <button
-              className="ghost"
-              onClick={() => {
-                setPair(undo.old);
-                setUndo(null);
-              }}
-            >
-              Undo
-            </button>
-          </div>
-        )}
-      </main>
+                                      <span className="flex min-w-0 flex-[0_1_150px] flex-col gap-0.5">
+                                        <span className="airline">
+                                          {airlinesOf(r)}
+                                        </span>
+                                        <span className="muted small">
+                                          {r.legs
+                                            .map((l) => l.flightNumber ?? '?')
+                                            .join(' · ')}
+                                        </span>
+                                      </span>
+                                      <span className="flex flex-[0_0_110px] flex-col">
+                                        <span>
+                                          <strong className="text-base">
+                                            {money(r.price, returns.currency)}
+                                          </strong>{' '}
+                                          <span className="muted small">
+                                            total
+                                          </span>
+                                        </span>
+                                        {r.price === cheapestReturn ? (
+                                          <span className="tag low">
+                                            Cheapest
+                                          </span>
+                                        ) : more !== null ? (
+                                          <span className="muted small">
+                                            +{money(more, returns.currency)}
+                                          </span>
+                                        ) : null}
+                                      </span>
+                                      <span className="flex gap-2">
+                                        <button
+                                          className="ghost"
+                                          aria-label={`Preview ${name}`}
+                                          onClick={() => setPreview(r)}
+                                        >
+                                          Preview
+                                        </button>
+                                        <button
+                                          className="primary"
+                                          aria-label={`Pick ${name}`}
+                                          onClick={() => pick(r, null)}
+                                        >
+                                          Pick
+                                        </button>
+                                      </span>
+                                    </li>
+                                  );
+                                })}
+                            </ul>
+                          </div>
+                        </>
+                      )}
+                    </ResultCard>
+                  );
+                })}
+              </ul>
+            </div>
+            {undo && (
+              <div
+                role="status"
+                className="mx-5 mb-4 flex items-center justify-between gap-4 rounded-lg bg-sidebar px-4 py-2.5 text-sm text-sidebar-foreground"
+              >
+                <span>
+                  Your round trip is now the{' '}
+                  {money(undo.now.ret.price, undo.now.returns.currency)}{' '}
+                  {airlinesOf(undo.now.out)} pair. The{' '}
+                  {money(undo.old.ret.price, undo.old.returns.currency)}{' '}
+                  {airlinesOf(undo.old.out)} pair was cleared.
+                </span>
+                <button
+                  className="ghost"
+                  onClick={() => {
+                    setPair(undo.old);
+                    setUndo(null);
+                  }}
+                >
+                  Undo
+                </button>
+              </div>
+            )}
+          </main>
 
-      {preview && outbound && returns && (
-        <ReturnPreview
-          key={preview.id}
-          r={preview}
-          out={outbound}
-          cheapest={preview.price === cheapestReturn}
-          form={searched}
-          currency={returns.currency}
-          live={!returns.sample}
-          onSpent={refresh}
-          onPick={(b) => pick(preview, b)}
-          onClose={() => setPreview(null)}
-        />
-      )}
+          {preview && outbound && returns && (
+            <ReturnPreview
+              key={preview.id}
+              r={preview}
+              out={outbound}
+              cheapest={preview.price === cheapestReturn}
+              form={searched}
+              currency={returns.currency}
+              live={!returns.sample}
+              onSpent={refresh}
+              onPick={(b) => pick(preview, b)}
+              onClose={() => setPreview(null)}
+            />
+          )}
 
-      {selected && (
-        <Details
-          key={`${pairOpen ? pair.out.id : ''}/${selected.id}`}
-          it={selected}
-          outbound={pairOpen ? pair.out : null}
-          initial={pairOpen ? pair.booking : null}
-          form={searched}
-          currency={detailsFrom!.currency}
-          live={!detailsFrom!.sample}
-          onSpent={refresh}
-          onClose={close}
-        />
+          {selected && (
+            <Details
+              key={`${pairOpen ? pair.out.id : ''}/${selected.id}`}
+              it={selected}
+              outbound={pairOpen ? pair.out : null}
+              initial={pairOpen ? pair.booking : null}
+              form={searched}
+              currency={detailsFrom!.currency}
+              live={!detailsFrom!.sample}
+              onSpent={refresh}
+              onClose={close}
+            />
+          )}
+        </>
       )}
     </div>
   );
