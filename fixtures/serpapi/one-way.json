@@ -1,0 +1,1111 @@
+{
+  "search_metadata": {
+    "status": "Success",
+    "created_at": "2026-12-05 20:21:54 UTC",
+    "processed_at": "2026-12-05 20:21:54 UTC",
+    "google_flights_url": "https://www.google.com/travel/flights?hl=en&gl=us&curr=USD&tfs=CBwQAhonEgoyMDI3LTAzLTEwagcIARIDSkZLcgcIARIDREVMcgcIARIDQk9NQAFIAXABmAEC&tfu=EgIIAQ",
+    "total_time_taken": 1.2
+  },
+  "search_parameters": {
+    "engine": "google_flights",
+    "hl": "en",
+    "gl": "us",
+    "type": "2",
+    "departure_id": "JFK",
+    "arrival_id": "DEL,BOM",
+    "outbound_date": "2027-03-10",
+    "currency": "USD"
+  },
+  "best_flights": [
+    {
+      "flights": [
+        {
+          "departure_airport": {
+            "name": "John F. Kennedy International Airport",
+            "id": "JFK",
+            "time": "2027-03-10 11:55"
+          },
+          "arrival_airport": {
+            "name": "Bahrain International Airport",
+            "id": "BAH",
+            "time": "2027-03-11 08:20"
+          },
+          "duration": 745,
+          "airplane": "Boeing 787",
+          "airline": "Gulf Air",
+          "airline_logo": "https://www.gstatic.com/flights/airline_logos/70px/GF.png",
+          "travel_class": "Economy",
+          "flight_number": "GF 90",
+          "legroom": "32 in",
+          "extensions": [
+            "Above average legroom (32 in)",
+            "Free Wi-Fi",
+            "In-seat power & USB outlets",
+            "On-demand video",
+            "Carbon emissions estimate: 559 kg"
+          ],
+          "overnight": true
+        },
+        {
+          "departure_airport": {
+            "name": "Bahrain International Airport",
+            "id": "BAH",
+            "time": "2027-03-11 14:25"
+          },
+          "arrival_airport": {
+            "name": "Indira Gandhi International Airport",
+            "id": "DEL",
+            "time": "2027-03-11 20:45"
+          },
+          "duration": 230,
+          "airplane": "Airbus A321neo",
+          "airline": "Gulf Air",
+          "airline_logo": "https://www.gstatic.com/flights/airline_logos/70px/GF.png",
+          "travel_class": "Economy",
+          "flight_number": "GF 134",
+          "legroom": "31 in",
+          "extensions": [
+            "Average legroom (31 in)",
+            "In-seat power & USB outlets",
+            "Carbon emissions estimate: 214 kg"
+          ]
+        }
+      ],
+      "layovers": [
+        {
+          "duration": 365,
+          "name": "Bahrain International Airport",
+          "id": "BAH"
+        }
+      ],
+      "total_duration": 1340,
+      "carbon_emissions": {
+        "this_flight": 773000,
+        "typical_for_this_route": 854000,
+        "difference_percent": -9
+      },
+      "price": 416,
+      "type": "One way",
+      "airline_logo": "https://www.gstatic.com/flights/airline_logos/70px/GF.png",
+      "booking_token": "WyJDalJJWWtKdFUyWllZV3RVTURSQlRVUktibWRDUnkwdExTMHRMUzB0TFc5cmNYQXhOMEZCUVVGQlIzTlZZMjFOUTB4cU1IVkJFZ3BIUmprd2ZFZEdNVE0wR2dzSXVzUUNFQUlhQTFWVFJEZ2NjTHJFQWc9PSIsW1siSkZLIiwiMjAyNy0wMy0xMCIsIkJBSCIsbnVsbCwiR0YiLCI5MCJdLFsiQkFIIiwiMjAyNy0wMy0xMSIsIkRFTCIsbnVsbCwiR0YiLCIxMzQiXV1d"
+    },
+    {
+      "flights": [
+        {
+          "departure_airport": {
+            "name": "John F. Kennedy International Airport",
+            "id": "JFK",
+            "time": "2027-03-10 15:00"
+          },
+          "arrival_airport": {
+            "name": "Zayed International Airport",
+            "id": "AUH",
+            "time": "2027-03-11 12:30"
+          },
+          "duration": 750,
+          "airplane": "Airbus A350",
+          "airline": "Etihad",
+          "airline_logo": "https://www.gstatic.com/flights/airline_logos/70px/EY.png",
+          "travel_class": "Economy",
+          "flight_number": "EY 2",
+          "legroom": "31 in",
+          "extensions": [
+            "Average legroom (31 in)",
+            "Wi-Fi for a fee",
+            "In-seat USB outlet",
+            "On-demand video",
+            "Carbon emissions estimate: 653 kg"
+          ],
+          "overnight": true
+        },
+        {
+          "departure_airport": {
+            "name": "Zayed International Airport",
+            "id": "AUH",
+            "time": "2027-03-11 14:20"
+          },
+          "arrival_airport": {
+            "name": "Chhatrapati Shivaji Maharaj International Airport Mumbai",
+            "id": "BOM",
+            "time": "2027-03-11 19:00"
+          },
+          "duration": 190,
+          "airplane": "Boeing 787",
+          "airline": "Etihad",
+          "airline_logo": "https://www.gstatic.com/flights/airline_logos/70px/EY.png",
+          "travel_class": "Economy",
+          "flight_number": "EY 204",
+          "legroom": "31 in",
+          "extensions": [
+            "Average legroom (31 in)",
+            "Wi-Fi for a fee",
+            "In-seat USB outlet",
+            "On-demand video",
+            "Carbon emissions estimate: 129 kg"
+          ]
+        }
+      ],
+      "layovers": [
+        {
+          "duration": 110,
+          "name": "Zayed International Airport",
+          "id": "AUH"
+        }
+      ],
+      "total_duration": 1050,
+      "carbon_emissions": {
+        "this_flight": 783000,
+        "typical_for_this_route": 854000,
+        "difference_percent": -8
+      },
+      "price": 445,
+      "type": "One way",
+      "airline_logo": "https://www.gstatic.com/flights/airline_logos/70px/EY.png",
+      "booking_token": "WyJDalJJWWtKdFUyWllZV3RVTURSQlRVUktibWRDUnkwdExTMHRMUzB0TFc5cmNYQXhOMEZCUVVGQlIzTlZZMjFOUTB4cU1IVkJFZ2xGV1RKOFJWa3lNRFFhQ3dqQTJ3SVFBaG9EVlZORU9CeHd3TnNDIixbWyJKRksiLCIyMDI3LTAzLTEwIiwiQVVIIixudWxsLCJFWSIsIjIiXSxbIkFVSCIsIjIwMjctMDMtMTEiLCJCT00iLG51bGwsIkVZIiwiMjA0Il1dXQ=="
+    },
+    {
+      "flights": [
+        {
+          "departure_airport": {
+            "name": "John F. Kennedy International Airport",
+            "id": "JFK",
+            "time": "2027-03-10 20:15"
+          },
+          "arrival_airport": {
+            "name": "Indira Gandhi International Airport",
+            "id": "DEL",
+            "time": "2027-03-11 21:35"
+          },
+          "duration": 890,
+          "airplane": "Boeing 787",
+          "airline": "American",
+          "airline_logo": "https://www.gstatic.com/flights/airline_logos/70px/AA.png",
+          "travel_class": "Economy",
+          "flight_number": "AA 292",
+          "legroom": "31 in",
+          "extensions": [
+            "Average legroom (31 in)",
+            "Wi-Fi for a fee",
+            "In-seat power & USB outlets",
+            "On-demand video",
+            "Carbon emissions estimate: 874 kg"
+          ],
+          "overnight": true
+        }
+      ],
+      "total_duration": 890,
+      "carbon_emissions": {
+        "this_flight": 874000,
+        "typical_for_this_route": 854000,
+        "difference_percent": 2
+      },
+      "price": 517,
+      "type": "One way",
+      "airline_logo": "https://www.gstatic.com/flights/airline_logos/70px/AA.png",
+      "booking_token": "WyJDalJJWWtKdFUyWllZV3RVTURSQlRVUktibWRDUnkwdExTMHRMUzB0TFc5cmNYQXhOMEZCUVVGQlIzTlZZMjFOUTB4cU1IVkJFZ1ZCUVRJNU1ob0xDUFNUQXhBQ0dnTlZVMFE0SEhEMGt3TT0iLFtbIkpGSyIsIjIwMjctMDMtMTAiLCJERUwiLG51bGwsIkFBIiwiMjkyIl1dXQ=="
+    }
+  ],
+  "other_flights": [
+    {
+      "flights": [
+        {
+          "departure_airport": {
+            "name": "John F. Kennedy International Airport",
+            "id": "JFK",
+            "time": "2027-03-10 11:55"
+          },
+          "arrival_airport": {
+            "name": "Bahrain International Airport",
+            "id": "BAH",
+            "time": "2027-03-11 08:20"
+          },
+          "duration": 745,
+          "airplane": "Boeing 787",
+          "airline": "Gulf Air",
+          "airline_logo": "https://www.gstatic.com/flights/airline_logos/70px/GF.png",
+          "travel_class": "Economy",
+          "flight_number": "GF 90",
+          "legroom": "32 in",
+          "extensions": [
+            "Above average legroom (32 in)",
+            "Free Wi-Fi",
+            "In-seat power & USB outlets",
+            "On-demand video",
+            "Carbon emissions estimate: 559 kg"
+          ],
+          "overnight": true
+        },
+        {
+          "departure_airport": {
+            "name": "Bahrain International Airport",
+            "id": "BAH",
+            "time": "2027-03-11 23:00"
+          },
+          "arrival_airport": {
+            "name": "Chhatrapati Shivaji Maharaj International Airport Mumbai",
+            "id": "BOM",
+            "time": "2027-03-12 05:10"
+          },
+          "duration": 220,
+          "airplane": "Airbus A321neo",
+          "airline": "Gulf Air",
+          "airline_logo": "https://www.gstatic.com/flights/airline_logos/70px/GF.png",
+          "travel_class": "Economy",
+          "flight_number": "GF 56",
+          "legroom": "31 in",
+          "extensions": [
+            "Average legroom (31 in)",
+            "In-seat power & USB outlets",
+            "Carbon emissions estimate: 185 kg"
+          ],
+          "overnight": true
+        }
+      ],
+      "layovers": [
+        {
+          "duration": 880,
+          "name": "Bahrain International Airport",
+          "id": "BAH"
+        }
+      ],
+      "total_duration": 1845,
+      "carbon_emissions": {
+        "this_flight": 744000,
+        "typical_for_this_route": 854000,
+        "difference_percent": -13
+      },
+      "price": 387,
+      "type": "One way",
+      "airline_logo": "https://www.gstatic.com/flights/airline_logos/70px/GF.png",
+      "booking_token": "WyJDalJJWWtKdFUyWllZV3RVTURSQlRVUktibWRDUnkwdExTMHRMUzB0TFc5cmNYQXhOMEZCUVVGQlIzTlZZMjFOUTB4cU1IVkJFZ2xIUmprd2ZFZEdOVFlhQ3dqU3JRSVFBaG9EVlZORU9CeHcwcTBDIixbWyJKRksiLCIyMDI3LTAzLTEwIiwiQkFIIixudWxsLCJHRiIsIjkwIl0sWyJCQUgiLCIyMDI3LTAzLTExIiwiQk9NIixudWxsLCJHRiIsIjU2Il1dXQ=="
+    },
+    {
+      "flights": [
+        {
+          "departure_airport": {
+            "name": "John F. Kennedy International Airport",
+            "id": "JFK",
+            "time": "2027-03-10 11:55"
+          },
+          "arrival_airport": {
+            "name": "Bahrain International Airport",
+            "id": "BAH",
+            "time": "2027-03-11 08:20"
+          },
+          "duration": 745,
+          "airplane": "Boeing 787",
+          "airline": "Gulf Air",
+          "airline_logo": "https://www.gstatic.com/flights/airline_logos/70px/GF.png",
+          "travel_class": "Economy",
+          "flight_number": "GF 90",
+          "legroom": "32 in",
+          "extensions": [
+            "Above average legroom (32 in)",
+            "Free Wi-Fi",
+            "In-seat power & USB outlets",
+            "On-demand video",
+            "Carbon emissions estimate: 559 kg"
+          ],
+          "overnight": true
+        },
+        {
+          "departure_airport": {
+            "name": "Bahrain International Airport",
+            "id": "BAH",
+            "time": "2027-03-11 22:30"
+          },
+          "arrival_airport": {
+            "name": "Indira Gandhi International Airport",
+            "id": "DEL",
+            "time": "2027-03-12 04:50"
+          },
+          "duration": 230,
+          "airplane": "Airbus A321neo",
+          "airline": "Gulf Air",
+          "airline_logo": "https://www.gstatic.com/flights/airline_logos/70px/GF.png",
+          "travel_class": "Economy",
+          "flight_number": "GF 130",
+          "legroom": "31 in",
+          "extensions": [
+            "Average legroom (31 in)",
+            "In-seat power & USB outlets",
+            "Carbon emissions estimate: 214 kg"
+          ],
+          "overnight": true
+        }
+      ],
+      "layovers": [
+        {
+          "duration": 850,
+          "name": "Bahrain International Airport",
+          "id": "BAH"
+        }
+      ],
+      "total_duration": 1825,
+      "carbon_emissions": {
+        "this_flight": 773000,
+        "typical_for_this_route": 854000,
+        "difference_percent": -9
+      },
+      "price": 405,
+      "type": "One way",
+      "airline_logo": "https://www.gstatic.com/flights/airline_logos/70px/GF.png",
+      "booking_token": "WyJDalJJWWtKdFUyWllZV3RVTURSQlRVUktibWRDUnkwdExTMHRMUzB0TFc5cmNYQXhOMEZCUVVGQlIzTlZZMjFOUTB4cU1IVkJFZ3BIUmprd2ZFZEdNVE13R2dzSTdyc0NFQUlhQTFWVFJEZ2NjTzY3QWc9PSIsW1siSkZLIiwiMjAyNy0wMy0xMCIsIkJBSCIsbnVsbCwiR0YiLCI5MCJdLFsiQkFIIiwiMjAyNy0wMy0xMSIsIkRFTCIsbnVsbCwiR0YiLCIxMzAiXV1d"
+    },
+    {
+      "flights": [
+        {
+          "departure_airport": {
+            "name": "John F. Kennedy International Airport",
+            "id": "JFK",
+            "time": "2027-03-10 15:00"
+          },
+          "arrival_airport": {
+            "name": "Zayed International Airport",
+            "id": "AUH",
+            "time": "2027-03-11 12:30"
+          },
+          "duration": 750,
+          "airplane": "Airbus A350",
+          "airline": "Etihad",
+          "airline_logo": "https://www.gstatic.com/flights/airline_logos/70px/EY.png",
+          "travel_class": "Economy",
+          "flight_number": "EY 2",
+          "legroom": "31 in",
+          "extensions": [
+            "Average legroom (31 in)",
+            "Wi-Fi for a fee",
+            "In-seat USB outlet",
+            "On-demand video",
+            "Carbon emissions estimate: 653 kg"
+          ],
+          "overnight": true
+        },
+        {
+          "departure_airport": {
+            "name": "Zayed International Airport",
+            "id": "AUH",
+            "time": "2027-03-11 21:10"
+          },
+          "arrival_airport": {
+            "name": "Chhatrapati Shivaji Maharaj International Airport Mumbai",
+            "id": "BOM",
+            "time": "2027-03-12 01:55"
+          },
+          "duration": 195,
+          "airplane": "Boeing 787-10",
+          "airline": "Etihad",
+          "airline_logo": "https://www.gstatic.com/flights/airline_logos/70px/EY.png",
+          "travel_class": "Economy",
+          "flight_number": "EY 206",
+          "legroom": "31 in",
+          "extensions": [
+            "Average legroom (31 in)",
+            "Wi-Fi for a fee",
+            "In-seat power & USB outlets",
+            "On-demand video",
+            "Carbon emissions estimate: 126 kg"
+          ],
+          "often_delayed_by_over_30_min": true
+        }
+      ],
+      "layovers": [
+        {
+          "duration": 520,
+          "name": "Zayed International Airport",
+          "id": "AUH"
+        }
+      ],
+      "total_duration": 1465,
+      "carbon_emissions": {
+        "this_flight": 780000,
+        "typical_for_this_route": 854000,
+        "difference_percent": -9
+      },
+      "price": 430,
+      "type": "One way",
+      "airline_logo": "https://www.gstatic.com/flights/airline_logos/70px/EY.png",
+      "booking_token": "WyJDalJJWWtKdFUyWllZV3RVTURSQlRVUktibWRDUnkwdExTMHRMUzB0TFc5cmNYQXhOMEZCUVVGQlIzTlZZMjFOUTB4cU1IVkJFZ2xGV1RKOFJWa3lNRFlhQ3dqa3p3SVFBaG9EVlZORU9CeHc1TThDIixbWyJKRksiLCIyMDI3LTAzLTEwIiwiQVVIIixudWxsLCJFWSIsIjIiXSxbIkFVSCIsIjIwMjctMDMtMTEiLCJCT00iLG51bGwsIkVZIiwiMjA2Il1dXQ=="
+    },
+    {
+      "flights": [
+        {
+          "departure_airport": {
+            "name": "John F. Kennedy International Airport",
+            "id": "JFK",
+            "time": "2027-03-10 22:00"
+          },
+          "arrival_airport": {
+            "name": "Zayed International Airport",
+            "id": "AUH",
+            "time": "2027-03-11 19:40"
+          },
+          "duration": 760,
+          "airplane": "Boeing 787",
+          "airline": "Etihad",
+          "airline_logo": "https://www.gstatic.com/flights/airline_logos/70px/EY.png",
+          "travel_class": "Economy",
+          "flight_number": "EY 4",
+          "legroom": "31 in",
+          "extensions": [
+            "Average legroom (31 in)",
+            "Wi-Fi for a fee",
+            "In-seat power & USB outlets",
+            "On-demand video",
+            "Carbon emissions estimate: 654 kg"
+          ],
+          "overnight": true
+        },
+        {
+          "departure_airport": {
+            "name": "Zayed International Airport",
+            "id": "AUH",
+            "time": "2027-03-11 21:10"
+          },
+          "arrival_airport": {
+            "name": "Chhatrapati Shivaji Maharaj International Airport Mumbai",
+            "id": "BOM",
+            "time": "2027-03-12 01:55"
+          },
+          "duration": 195,
+          "airplane": "Boeing 787-10",
+          "airline": "Etihad",
+          "airline_logo": "https://www.gstatic.com/flights/airline_logos/70px/EY.png",
+          "travel_class": "Economy",
+          "flight_number": "EY 206",
+          "legroom": "31 in",
+          "extensions": [
+            "Average legroom (31 in)",
+            "Wi-Fi for a fee",
+            "In-seat power & USB outlets",
+            "On-demand video",
+            "Carbon emissions estimate: 126 kg"
+          ],
+          "often_delayed_by_over_30_min": true
+        }
+      ],
+      "layovers": [
+        {
+          "duration": 90,
+          "name": "Zayed International Airport",
+          "id": "AUH"
+        }
+      ],
+      "total_duration": 1045,
+      "carbon_emissions": {
+        "this_flight": 781000,
+        "typical_for_this_route": 854000,
+        "difference_percent": -9
+      },
+      "price": 455,
+      "type": "One way",
+      "airline_logo": "https://www.gstatic.com/flights/airline_logos/70px/EY.png",
+      "booking_token": "WyJDalJJWWtKdFUyWllZV3RVTURSQlRVUktibWRDUnkwdExTMHRMUzB0TFc5cmNYQXhOMEZCUVVGQlIzTlZZMjFOUTB4cU1IVkJFZ2xGV1RSOFJWa3lNRFlhQ3dpbzR3SVFBaG9EVlZORU9CeHdxT01DIixbWyJKRksiLCIyMDI3LTAzLTEwIiwiQVVIIixudWxsLCJFWSIsIjQiXSxbIkFVSCIsIjIwMjctMDMtMTEiLCJCT00iLG51bGwsIkVZIiwiMjA2Il1dXQ=="
+    },
+    {
+      "flights": [
+        {
+          "departure_airport": {
+            "name": "John F. Kennedy International Airport",
+            "id": "JFK",
+            "time": "2027-03-10 21:25"
+          },
+          "arrival_airport": {
+            "name": "Heathrow Airport",
+            "id": "LHR",
+            "time": "2027-03-11 09:25"
+          },
+          "duration": 420,
+          "airplane": "Airbus A350",
+          "airline": "Virgin Atlantic",
+          "airline_logo": "https://www.gstatic.com/flights/airline_logos/70px/VS.png",
+          "travel_class": "Economy",
+          "flight_number": "VS 10",
+          "ticket_also_sold_by": [
+            "Delta"
+          ],
+          "legroom": "31 in",
+          "extensions": [
+            "Average legroom (31 in)",
+            "In-seat USB outlet",
+            "On-demand video",
+            "Carbon emissions estimate: 401 kg"
+          ],
+          "overnight": true
+        },
+        {
+          "departure_airport": {
+            "name": "Heathrow Airport",
+            "id": "LHR",
+            "time": "2027-03-11 12:30"
+          },
+          "arrival_airport": {
+            "name": "Indira Gandhi International Airport",
+            "id": "DEL",
+            "time": "2027-03-12 02:40"
+          },
+          "duration": 520,
+          "airplane": "Airbus A350",
+          "airline": "Virgin Atlantic",
+          "airline_logo": "https://www.gstatic.com/flights/airline_logos/70px/VS.png",
+          "travel_class": "Economy",
+          "flight_number": "VS 302",
+          "ticket_also_sold_by": [
+            "Delta"
+          ],
+          "legroom": "31 in",
+          "extensions": [
+            "Average legroom (31 in)",
+            "In-seat USB outlet",
+            "On-demand video",
+            "Carbon emissions estimate: 489 kg"
+          ],
+          "overnight": true
+        }
+      ],
+      "layovers": [
+        {
+          "duration": 185,
+          "name": "Heathrow Airport",
+          "id": "LHR"
+        }
+      ],
+      "total_duration": 1125,
+      "carbon_emissions": {
+        "this_flight": 891000,
+        "typical_for_this_route": 854000,
+        "difference_percent": 4
+      },
+      "price": 456,
+      "type": "One way",
+      "airline_logo": "https://www.gstatic.com/flights/airline_logos/70px/VS.png",
+      "booking_token": "WyJDalJJWWtKdFUyWllZV3RVTURSQlRVUktibWRDUnkwdExTMHRMUzB0TFc5cmNYQXhOMEZCUVVGQlIzTlZZMjFOUTB4cU1IVkJFZ3BXVXpFd2ZGWlRNekF5R2dzSWd1UUNFQUlhQTFWVFJEZ2NjSUxrQWc9PSIsW1siSkZLIiwiMjAyNy0wMy0xMCIsIkxIUiIsbnVsbCwiVlMiLCIxMCJdLFsiTEhSIiwiMjAyNy0wMy0xMSIsIkRFTCIsbnVsbCwiVlMiLCIzMDIiXV1d"
+    },
+    {
+      "flights": [
+        {
+          "departure_airport": {
+            "name": "John F. Kennedy International Airport",
+            "id": "JFK",
+            "time": "2027-03-10 22:45"
+          },
+          "arrival_airport": {
+            "name": "Helsinki Airport",
+            "id": "HEL",
+            "time": "2027-03-11 13:55"
+          },
+          "duration": 490,
+          "airplane": "Airbus A330",
+          "airline": "Finnair",
+          "airline_logo": "https://www.gstatic.com/flights/airline_logos/70px/AY.png",
+          "travel_class": "Economy",
+          "flight_number": "AY 16",
+          "legroom": "31 in",
+          "extensions": [
+            "Average legroom (31 in)",
+            "Wi-Fi for a fee",
+            "In-seat USB outlet",
+            "On-demand video",
+            "Carbon emissions estimate: 484 kg"
+          ],
+          "overnight": true
+        },
+        {
+          "departure_airport": {
+            "name": "Helsinki Airport",
+            "id": "HEL",
+            "time": "2027-03-11 18:00"
+          },
+          "arrival_airport": {
+            "name": "Indira Gandhi International Airport",
+            "id": "DEL",
+            "time": "2027-03-12 06:05"
+          },
+          "duration": 515,
+          "airplane": "Airbus A330",
+          "airline": "Finnair",
+          "airline_logo": "https://www.gstatic.com/flights/airline_logos/70px/AY.png",
+          "travel_class": "Economy",
+          "flight_number": "AY 121",
+          "legroom": "31 in",
+          "extensions": [
+            "Average legroom (31 in)",
+            "Wi-Fi for a fee",
+            "In-seat USB outlet",
+            "On-demand video",
+            "Carbon emissions estimate: 417 kg"
+          ],
+          "overnight": true
+        }
+      ],
+      "layovers": [
+        {
+          "duration": 245,
+          "name": "Helsinki Airport",
+          "id": "HEL"
+        }
+      ],
+      "total_duration": 1250,
+      "carbon_emissions": {
+        "this_flight": 903000,
+        "typical_for_this_route": 854000,
+        "difference_percent": 6
+      },
+      "price": 468,
+      "type": "One way",
+      "airline_logo": "https://www.gstatic.com/flights/airline_logos/70px/AY.png",
+      "booking_token": "WyJDalJJWWtKdFUyWllZV3RVTURSQlRVUktibWRDUnkwdExTMHRMUzB0TFc5cmNYQXhOMEZCUVVGQlIzTlZZMjFOUTB4cU1IVkJFZ3BCV1RFMmZFRlpNVEl4R2dzSTl1d0NFQUlhQTFWVFJEZ2NjUGJzQWc9PSIsW1siSkZLIiwiMjAyNy0wMy0xMCIsIkhFTCIsbnVsbCwiQVkiLCIxNiJdLFsiSEVMIiwiMjAyNy0wMy0xMSIsIkRFTCIsbnVsbCwiQVkiLCIxMjEiXV1d"
+    },
+    {
+      "flights": [
+        {
+          "departure_airport": {
+            "name": "John F. Kennedy International Airport",
+            "id": "JFK",
+            "time": "2027-03-10 10:05"
+          },
+          "arrival_airport": {
+            "name": "Chhatrapati Shivaji Maharaj International Airport Mumbai",
+            "id": "BOM",
+            "time": "2027-03-11 11:30"
+          },
+          "duration": 895,
+          "airplane": "Boeing 777",
+          "airline": "Air India",
+          "airline_logo": "https://www.gstatic.com/flights/airline_logos/70px/AI.png",
+          "travel_class": "Economy",
+          "flight_number": "AI 116",
+          "legroom": "31 in",
+          "extensions": [
+            "Average legroom (31 in)",
+            "In-seat power & USB outlets",
+            "Stream media to your device",
+            "Carbon emissions estimate: 1034 kg"
+          ],
+          "overnight": true
+        }
+      ],
+      "total_duration": 895,
+      "carbon_emissions": {
+        "this_flight": 1035000,
+        "typical_for_this_route": 854000,
+        "difference_percent": 21
+      },
+      "price": 780,
+      "type": "One way",
+      "airline_logo": "https://www.gstatic.com/flights/airline_logos/70px/AI.png",
+      "booking_token": "WyJDalJJWWtKdFUyWllZV3RVTURSQlRVUktibWRDUnkwdExTMHRMUzB0TFc5cmNYQXhOMEZCUVVGQlIzTlZZMjFOUTB4cU1IVkJFZ1ZCU1RFeE5ob0xDUDdnQkJBQ0dnTlZVMFE0SEhEKzRBUT0iLFtbIkpGSyIsIjIwMjctMDMtMTAiLCJCT00iLG51bGwsIkFJIiwiMTE2Il1dXQ=="
+    },
+    {
+      "flights": [
+        {
+          "departure_airport": {
+            "name": "John F. Kennedy International Airport",
+            "id": "JFK",
+            "time": "2027-03-10 23:00"
+          },
+          "arrival_airport": {
+            "name": "Dubai International Airport",
+            "id": "DXB",
+            "time": "2027-03-11 20:30"
+          },
+          "duration": 750,
+          "airplane": "Airbus A380",
+          "airline": "Emirates",
+          "airline_logo": "https://www.gstatic.com/flights/airline_logos/70px/EK.png",
+          "travel_class": "Economy",
+          "flight_number": "EK 202",
+          "legroom": "32 in",
+          "extensions": [
+            "Above average legroom (32 in)",
+            "Wi-Fi for a fee",
+            "In-seat power & USB outlets",
+            "On-demand video",
+            "Carbon emissions estimate: 1211 kg"
+          ],
+          "overnight": true
+        },
+        {
+          "departure_airport": {
+            "name": "Dubai International Airport",
+            "id": "DXB",
+            "time": "2027-03-11 21:30"
+          },
+          "arrival_airport": {
+            "name": "Indira Gandhi International Airport",
+            "id": "DEL",
+            "time": "2027-03-12 02:10"
+          },
+          "duration": 190,
+          "airplane": "Airbus A380",
+          "airline": "Emirates",
+          "airline_logo": "https://www.gstatic.com/flights/airline_logos/70px/EK.png",
+          "travel_class": "Economy",
+          "flight_number": "EK 512",
+          "legroom": "32 in",
+          "extensions": [
+            "Above average legroom (32 in)",
+            "Wi-Fi for a fee",
+            "In-seat power & USB outlets",
+            "On-demand video",
+            "Carbon emissions estimate: 186 kg"
+          ],
+          "overnight": true
+        }
+      ],
+      "layovers": [
+        {
+          "duration": 60,
+          "name": "Dubai International Airport",
+          "id": "DXB"
+        }
+      ],
+      "total_duration": 1000,
+      "carbon_emissions": {
+        "this_flight": 1398000,
+        "typical_for_this_route": 854000,
+        "difference_percent": 64
+      },
+      "price": 811,
+      "type": "One way",
+      "airline_logo": "https://www.gstatic.com/flights/airline_logos/70px/EK.png",
+      "booking_token": "WyJDalJJWWtKdFUyWllZV3RVTURSQlRVUktibWRDUnkwdExTMHRMUzB0TFc5cmNYQXhOMEZCUVVGQlIzTlZZMjFOUTB4cU1IVkJFZ3RGU3pJd01ueEZTelV4TWhvTENNejVCQkFDR2dOVlUwUTRISERNK1FRPSIsW1siSkZLIiwiMjAyNy0wMy0xMCIsIkRYQiIsbnVsbCwiRUsiLCIyMDIiXSxbIkRYQiIsIjIwMjctMDMtMTEiLCJERUwiLG51bGwsIkVLIiwiNTEyIl1dXQ=="
+    },
+    {
+      "flights": [
+        {
+          "departure_airport": {
+            "name": "John F. Kennedy International Airport",
+            "id": "JFK",
+            "time": "2027-03-10 10:00"
+          },
+          "arrival_airport": {
+            "name": "Indira Gandhi International Airport",
+            "id": "DEL",
+            "time": "2027-03-11 11:40"
+          },
+          "duration": 910,
+          "airplane": "Airbus A350",
+          "airline": "Air India",
+          "airline_logo": "https://www.gstatic.com/flights/airline_logos/70px/AI.png",
+          "travel_class": "Economy",
+          "flight_number": "AI 102",
+          "legroom": "31 in",
+          "extensions": [
+            "Average legroom (31 in)",
+            "Wi-Fi for a fee",
+            "In-seat power & USB outlets",
+            "On-demand video",
+            "Carbon emissions estimate: 890 kg"
+          ],
+          "overnight": true
+        }
+      ],
+      "total_duration": 910,
+      "carbon_emissions": {
+        "this_flight": 891000,
+        "typical_for_this_route": 854000,
+        "difference_percent": 4
+      },
+      "price": 978,
+      "type": "One way",
+      "airline_logo": "https://www.gstatic.com/flights/airline_logos/70px/AI.png",
+      "booking_token": "WyJDalJJWWtKdFUyWllZV3RVTURSQlRVUktibWRDUnkwdExTMHRMUzB0TFc5cmNYQXhOMEZCUVVGQlIzTlZZMjFOUTB4cU1IVkJFZ1ZCU1RFd01ob0xDT3I3QlJBQ0dnTlZVMFE0SEhEcSt3VT0iLFtbIkpGSyIsIjIwMjctMDMtMTAiLCJERUwiLG51bGwsIkFJIiwiMTAyIl1dXQ=="
+    }
+  ],
+  "price_insights": {
+    "lowest_price": 387,
+    "price_level": "high",
+    "typical_price_range": [
+      320,
+      370
+    ],
+    "price_history": [
+      [
+        1791259200,
+        386
+      ],
+      [
+        1791345600,
+        386
+      ],
+      [
+        1791432000,
+        386
+      ],
+      [
+        1791518400,
+        386
+      ],
+      [
+        1791604800,
+        386
+      ],
+      [
+        1791691200,
+        386
+      ],
+      [
+        1791777600,
+        386
+      ],
+      [
+        1791864000,
+        386
+      ],
+      [
+        1791950400,
+        386
+      ],
+      [
+        1792036800,
+        386
+      ],
+      [
+        1792123200,
+        386
+      ],
+      [
+        1792209600,
+        386
+      ],
+      [
+        1792296000,
+        386
+      ],
+      [
+        1792382400,
+        386
+      ],
+      [
+        1792468800,
+        386
+      ],
+      [
+        1792555200,
+        386
+      ],
+      [
+        1792641600,
+        386
+      ],
+      [
+        1792728000,
+        386
+      ],
+      [
+        1792814400,
+        386
+      ],
+      [
+        1792900800,
+        386
+      ],
+      [
+        1792987200,
+        386
+      ],
+      [
+        1793073600,
+        386
+      ],
+      [
+        1793160000,
+        386
+      ],
+      [
+        1793246400,
+        399
+      ],
+      [
+        1793332800,
+        399
+      ],
+      [
+        1793419200,
+        399
+      ],
+      [
+        1793505600,
+        399
+      ],
+      [
+        1793595600,
+        399
+      ],
+      [
+        1793682000,
+        405
+      ],
+      [
+        1793768400,
+        405
+      ],
+      [
+        1793854800,
+        405
+      ],
+      [
+        1793941200,
+        405
+      ],
+      [
+        1794027600,
+        405
+      ],
+      [
+        1794114000,
+        405
+      ],
+      [
+        1794200400,
+        405
+      ],
+      [
+        1794286800,
+        405
+      ],
+      [
+        1794373200,
+        405
+      ],
+      [
+        1794459600,
+        405
+      ],
+      [
+        1794546000,
+        405
+      ],
+      [
+        1794632400,
+        405
+      ],
+      [
+        1794718800,
+        405
+      ],
+      [
+        1794805200,
+        405
+      ],
+      [
+        1794891600,
+        405
+      ],
+      [
+        1794978000,
+        405
+      ],
+      [
+        1795064400,
+        405
+      ],
+      [
+        1795150800,
+        405
+      ],
+      [
+        1795237200,
+        405
+      ],
+      [
+        1795323600,
+        405
+      ],
+      [
+        1795410000,
+        405
+      ],
+      [
+        1795496400,
+        405
+      ],
+      [
+        1795582800,
+        405
+      ],
+      [
+        1795669200,
+        387
+      ],
+      [
+        1795755600,
+        387
+      ],
+      [
+        1795842000,
+        387
+      ],
+      [
+        1795928400,
+        387
+      ],
+      [
+        1796014800,
+        387
+      ],
+      [
+        1796101200,
+        387
+      ],
+      [
+        1796187600,
+        387
+      ],
+      [
+        1796274000,
+        387
+      ],
+      [
+        1796360400,
+        387
+      ],
+      [
+        1796446800,
+        387
+      ]
+    ]
+  },
+  "airports": [
+    {
+      "departure": [
+        {
+          "airport": {
+            "id": "JFK",
+            "name": "John F. Kennedy International Airport"
+          },
+          "city": "New York",
+          "country": "United States",
+          "country_code": "US",
+          "image": "https://encrypted-tbn1.gstatic.com/images?q=tbn:ANd9GcRa1dwH1NZQk4dsbPiyA9Vrq2RX75jXSZ-OkHn7NkLHl-11HercqDXoZ4p2cDxJkH6vca2degawrCzHEQ",
+          "thumbnail": "https://encrypted-tbn1.gstatic.com/images?q=tbn:ANd9GcQEaUa9NsdPWGpAUGkTApkZDT_4M6_6V8wTcC0v1b1wJAJX-BuMSiipXbsoznGgcI1xLOc5QiTcR_xovexgjdOz0gqQe0tRQ9h0bUkZ07Q"
+        }
+      ],
+      "arrival": [
+        {
+          "airport": {
+            "id": "DEL",
+            "name": "Indira Gandhi International Airport"
+          },
+          "city": "New Delhi",
+          "country": "India",
+          "country_code": "IN",
+          "image": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRkRqzwP-0z4pH29-KifVzfrxM5wwXx56g3Hoo_ebldH9Fy8a8EjGqPzd3fZqJSKoE5tSIRC2iGJxgqzQ",
+          "thumbnail": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSY7HqndXM-ihFCu1qUKosYR--X_yXSd-0mkQHeSUaG5rkpq5Y6uxD8CMmYUCdngZE7mV0onuN2zv_aVxGGO8xv4FMcpMlWvbXdvJFcemY"
+        },
+        {
+          "airport": {
+            "id": "BOM",
+            "name": "Chhatrapati Shivaji Maharaj International Airport Mumbai"
+          },
+          "city": "Mumbai",
+          "country": "India",
+          "country_code": "IN",
+          "image": "https://encrypted-tbn1.gstatic.com/images?q=tbn:ANd9GcTJ5Q0R5IIxjWsuWKt6lnlBIOlNfNwTqC8yBtOP_uMdzFrluYmn3jZ-6dyEWo6AbIH3x57scrUgF3gvWA",
+          "thumbnail": "https://encrypted-tbn1.gstatic.com/images?q=tbn:ANd9GcRMqVWevN4qkQ8u4HrxtHbv2Oy7UigPckL8bgZUJQWQgjvmJxG7oggYxd2Rw5MwjiBYzZFpr939opSbON9CxkwdD-7DK9it3TPq1ea8pxU"
+        }
+      ]
+    }
+  ]
+}
