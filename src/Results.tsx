@@ -4,12 +4,17 @@ import {
   departOf,
   formatMinutes,
   fromOf,
+  to12h,
   toOf,
 } from './flights';
 import type { Itinerary } from './flights';
 import { cn } from '@/lib/utils';
 
-export const time = (s: string | null) => (s ? s.slice(11) : '--:--');
+// shortcut: a module setting the App flips from Settings (it re-renders after); a context if more formats appear.
+let clock12 = false;
+export const setClock12 = (on: boolean) => void (clock12 = on);
+export const time = (s: string | null) =>
+  s ? (clock12 ? to12h(s.slice(11)) : s.slice(11)) : '--:--';
 export const day = (s: string | null) =>
   s
     ? new Date(`${s.slice(0, 10)}T00:00:00Z`).toLocaleDateString('en-GB', {
@@ -78,7 +83,7 @@ export function Timeline({ it }: { it: Itinerary }) {
           className={cn(
             'flex min-w-max items-center rounded-[3px] px-[5px] text-[11px] font-semibold whitespace-nowrap',
             p.lay
-              ? 'bg-(--lay) text-[#5c3200]'
+              ? 'bg-(--lay) text-[var(--amber-ink)]'
               : 'bg-primary text-primary-foreground',
           )}
         >

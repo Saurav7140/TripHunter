@@ -9,8 +9,8 @@ import {
   formatMinutes,
   fromOf,
   toOf,
+  optionsOf,
   validateQuery,
-  CURRENCIES,
 } from './flights';
 import type {
   Booking,
@@ -21,6 +21,7 @@ import type {
 } from './flights';
 import {
   ResultCard,
+  setClock12,
   airlinesOf,
   day,
   errText,
@@ -32,16 +33,25 @@ import { Details, ReturnPreview } from './Details';
 import { SaveSearch, SavedView } from './SavedView';
 import { AlertsView } from './AlertsView';
 import { PersonaView } from './PersonaView';
-import { Home, TripType } from './Home';
+import { Home, TripOptions, TripType } from './Home';
 import { AirportField } from './AirportField';
 import { FilterPanel, filterChips } from './FilterPanel';
 import { activeCount, facets, matches, noFilters } from './filters';
 import type { Filters } from './filters';
 import { X } from 'lucide-react';
-import type { Saved } from './saved';
+import type { Saved, Settings } from './saved';
+import { SettingsView } from './SettingsView';
+import type { Section } from './SettingsView';
 import { cn } from '@/lib/utils';
 
 type View = 'Search' | 'Saved' | 'Alerts' | 'Persona' | 'Settings';
+// A new search's adults, cabin, stops and region, from Search defaults.
+const optionsFrom = (s: Settings) => ({
+  cabin: s.cabin,
+  adults: s.adults,
+  stops: s.stops,
+  region: s.region,
+});
 // A picked round trip; `returns` is the list it came from, so changing the return costs no search.
 type Pair = {
   out: Itinerary;
@@ -106,126 +116,16 @@ function TopNav({ view, onView }: { view: View; onView: (v: View) => void }) {
   );
 }
 
-function Settings({
-  status,
-  onStatus,
-  currency,
-  onCurrency,
-}: {
-  status: KeyStatus | null;
-  onStatus: (s: KeyStatus) => void;
-  currency: string;
-  onCurrency: (c: string) => void;
-}) {
-  const [key, setKey] = useState('');
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  async function run(task: () => Promise<KeyStatus>) {
-    setBusy(true);
-    setError(null);
-    try {
-      onStatus(await task());
-      setKey('');
-    } catch (e) {
-      setError(errText(e));
-    } finally {
-      setBusy(false);
-    }
-  }
-  return (
-    <form
-      className="search scroll"
-      aria-labelledby="settings-h"
-      onSubmit={(e) => {
-        e.preventDefault();
-        run(() => window.triphunter.saveKey(key));
-      }}
-    >
-      <h1 id="settings-h">Settings</h1>
-      <label>
-        SerpApi key
-        <input
-          type="password"
-          autoComplete="off"
-          spellCheck={false}
-          value={key}
-          onChange={(e) => setKey(e.target.value)}
-          aria-describedby="key-hint"
-        />
-      </label>
-      <span id="key-hint" className="muted small">
-        Your own key from serpapi.com. It's checked, then saved encrypted on
-        this PC and never shown again.
-      </span>
-      {error && (
-        <p className="error" role="alert">
-          {error}
-        </p>
-      )}
-      <button className="primary" disabled={busy || !key.trim()}>
-        {busy ? 'Checking…' : status?.live ? 'Replace key' : 'Save key'}
-      </button>
-      {status?.live ? (
-        <div className="insight" role="status">
-          <span className="eyebrow">Live mode</span>
-          <span className="small">
-            Key saved.{' '}
-            {status.searchesLeft === null
-              ? 'Searches left: unavailable.'
-              : `${status.searchesLeft} searches left this month.`}
-          </span>
-          <span className="small muted">
-            Each search, return-flight list and booking-options load uses 1
-            search. Repeating one within an hour is free.
-          </span>
-          <button
-            type="button"
-            className="ghost"
-            disabled={busy}
-            onClick={() =>
-              run(async () => {
-                await window.triphunter.removeKey();
-                return { live: false, searchesLeft: null };
-              })
-            }
-          >
-            Remove key
-          </button>
-        </div>
-      ) : (
-        <p className="sample" role="status">
-          <strong>No key saved.</strong> The app shows sample data.
-        </p>
-      )}
-      <label>
-        Currency
-        <select
-          value={currency}
-          onChange={(e) => onCurrency(e.target.value)}
-          aria-describedby="currency-hint"
-        >
-          {CURRENCIES.map((c) => (
-            <option key={c}>{c}</option>
-          ))}
-        </select>
-      </label>
-      <span id="currency-hint" className="muted small">
-        Google's own prices in this currency, from your next search. Saved
-        searches keep the currency they were saved in. Sample data is in USD.
-      </span>
-    </form>
-  );
-}
-
 function App() {
   const [view, setView] = useState<View>('Search');
+  const [settingsAt, setSettingsAt] = useState<Section>(); // a Settings section opened from another screen
   const [status, setStatus] = useState<KeyStatus | null>(null);
   const [form, setForm] = useState<SearchForm>({
     from: 'JFK',
     to: 'DEL, BOM',
     date: '2027-03-10',
     back: '',
-    currency: localStorage.getItem('currency') ?? 'USD',
+    currency: 'USD',
   });
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -260,6 +160,17 @@ function App() {
   }
 
   const [saved, setSaved] = useState<Saved[] | null>(null);
+  const [settings, setSettings] = useState<Settings | null>(null);
+  // Set before children render, so every time on screen uses the chosen format.
+  if (settings) setClock12(settings.clock12);
+  useEffect(() => {
+    if (!settings) return;
+    const d = document.documentElement.dataset;
+    d.accent = settings.accent;
+    d.density = settings.density;
+    d.motion = settings.reduceMotion ? 'reduce' : '';
+    d.clock = settings.clock12 ? '12' : '24';
+  }, [settings]);
   const [cleared, setCleared] = useState(false); // Clear search keeps the results layout instead of Home
 
   const refresh = useCallback(() => {
@@ -272,6 +183,31 @@ function App() {
     window.triphunter
       .saved()
       .then(setSaved)
+      .catch(() => {});
+  }, []);
+  useEffect(() => {
+    window.triphunter
+      .monitor()
+      .then(async (m) => {
+        let s = m.settings;
+        // The currency used to live in localStorage: move it into settings once.
+        const old = localStorage.getItem('currency');
+        if (old) {
+          if (old !== s.currency)
+            s = (await window.triphunter.saveMonitor({ currency: old }))
+              .settings;
+          localStorage.removeItem('currency');
+        }
+        setSettings(s);
+        setSort(s.sort);
+        setForm((f) => ({
+          ...f,
+          from: s.home || f.from,
+          currency: s.currency,
+          ...optionsFrom(s),
+        }));
+        if (s.round) setRound(true);
+      })
       .catch(() => {});
   }, []);
   useEffect(() => {
@@ -326,7 +262,43 @@ function App() {
     setSelectedId(null);
     setEditing(false);
     setError(null);
-    fillForm({ from: '', to: '', date: '', back: '', currency: form.currency });
+    fillForm({
+      from: settings?.home ?? '',
+      to: '',
+      date: '',
+      back: '',
+      currency: form.currency,
+      ...(settings ? optionsFrom(settings) : {}),
+    });
+    setRound(!!settings?.round);
+  }
+
+  // Results from the other mode carry tokens the new mode can't use.
+  function onStatus(s: KeyStatus) {
+    if (s.live !== status?.live) {
+      setResult(null);
+      closeReturns();
+      setPair(null);
+      setUndo(null);
+      setSelectedId(null);
+    }
+    setStatus(s);
+  }
+
+  // Saves part of the settings and applies search defaults to a search not yet run.
+  async function onSettings(patch: Partial<Settings>) {
+    const s = (await window.triphunter.saveMonitor(patch)).settings;
+    setSettings(s);
+    if ('currency' in patch) setForm((f) => ({ ...f, currency: s.currency }));
+    if ('sort' in patch) setSort(s.sort);
+    // Region has no control on the Search form, so it always follows Settings.
+    if ('region' in patch) setForm((f) => ({ ...f, region: s.region }));
+    if (!result) {
+      if ('home' in patch) setForm((f) => ({ ...f, from: s.home }));
+      if ('cabin' in patch || 'adults' in patch || 'stops' in patch)
+        setForm((f) => ({ ...f, ...optionsFrom(s) }));
+      if ('round' in patch) onRound(s.round);
+    }
   }
 
   function closeReturns() {
@@ -406,17 +378,20 @@ function App() {
     setPair(now);
     closeReturns();
   }
-  const panelShown = view === 'Settings' || !selected || editing;
+  const panelShown = !selected || editing;
   const close = useCallback(() => setSelectedId(null), []);
-  function go(v: View) {
+  function go(v: View, at?: Section) {
     setView(v);
     setSelectedId(null);
+    setSettingsAt(at);
   }
   const field =
     (k: keyof SearchForm) => (e: React.ChangeEvent<HTMLInputElement>) =>
       setForm({ ...form, [k]: e.target.value });
   const onAirports = (k: 'from' | 'to', v: string) =>
     setForm((f) => ({ ...f, [k]: v }));
+  const onOptions = (patch: Partial<SearchForm>) =>
+    setForm((f) => ({ ...f, ...patch }));
 
   const route = `${searched.from.toUpperCase()} → ${searched.to.toUpperCase()}`;
   const step = searched.back ? 'outbound flight' : 'one-way flight';
@@ -443,14 +418,27 @@ function App() {
             }}
           />
         ) : view === 'Alerts' ? (
-          <AlertsView live={!!status?.live} saved={saved} />
+          <AlertsView
+            live={!!status?.live}
+            onSettings={(at) => go('Settings', at)}
+          />
         ) : view === 'Persona' ? (
-          <PersonaView />
+          <PersonaView settings={settings} />
+        ) : view === 'Settings' ? (
+          <SettingsView
+            start={settingsAt}
+            status={status}
+            onStatus={onStatus}
+            settings={settings}
+            onSettings={onSettings}
+            saved={saved}
+          />
         ) : view === 'Search' && !result && !cleared ? (
           <Home
             form={form}
             field={field}
             onAirports={onAirports}
+            onOptions={onOptions}
             round={round}
             onRound={onRound}
             loading={loading}
@@ -464,27 +452,7 @@ function App() {
         ) : (
           <>
             {panelShown &&
-              (view === 'Settings' ? (
-                <Settings
-                  currency={form.currency}
-                  onCurrency={(c) => {
-                    localStorage.setItem('currency', c);
-                    setForm((f) => ({ ...f, currency: c }));
-                  }}
-                  status={status}
-                  onStatus={(s) => {
-                    // Results from the other mode carry tokens the new mode can't use.
-                    if (s.live !== status?.live) {
-                      setResult(null);
-                      closeReturns();
-                      setPair(null);
-                      setUndo(null);
-                      setSelectedId(null);
-                    }
-                    setStatus(s);
-                  }}
-                />
-              ) : tab === 'filters' && tabs ? (
+              (tab === 'filters' && tabs ? (
                 <aside className="search fpanel" aria-label="Filters">
                   {tabs}
                   <FilterPanel
@@ -508,6 +476,7 @@ function App() {
                     Search
                   </h1>
                   <TripType round={round} onRound={onRound} />
+                  <TripOptions form={form} onChange={onOptions} />
                   <div className="field">
                     <label htmlFor="side-from">From airports</label>
                     <AirportField
@@ -588,8 +557,10 @@ function App() {
                       {result?.savedAt
                         ? `, saved ${result.savedAt.slice(0, 10)}`
                         : ''}
-                      . Not live. Add a SerpApi key in Settings for live
-                      flights.
+                      . Not live.{' '}
+                      {status?.saved
+                        ? 'Turn on live data in Settings for live flights.'
+                        : 'Add a SerpApi key in Settings for live flights.'}
                     </p>
                   )}
                   {all.length > 0 && (
@@ -623,7 +594,7 @@ function App() {
                   <h2>{result ? route : 'Flights'}</h2>
                   <p className="muted small">
                     {result
-                      ? `${shown.length}${active ? ` of ${all.length}` : ''} ${step}${shown.length === 1 && !active ? '' : 's'} · ${searched.back ? `${searched.date} – ${searched.back}` : searched.date}${fetched} · times are local. ${searched.back ? 'Choose an outbound flight, then pick its return. ' : ''}Top pick = Google Flights' ranking by price, duration and stops.`
+                      ? `${shown.length}${active ? ` of ${all.length}` : ''} ${step}${shown.length === 1 && !active ? '' : 's'} · ${searched.back ? `${searched.date} – ${searched.back}` : searched.date}${fetched}${optionsOf(searched) ? ` · ${optionsOf(searched)}` : ''} · times are local.${(searched.adults ?? 1) > 1 ? ` Prices are the total for all ${searched.adults} adults.` : ''} ${searched.back ? 'Choose an outbound flight, then pick its return. ' : ''}Top pick = Google Flights' ranking by price, duration and stops.`
                       : 'Search to see flights.'}
                   </p>
                   {result && (
@@ -871,7 +842,7 @@ function App() {
                                             {fromOf(r)} →{' '}
                                             <strong>{time(arriveOf(r))}</strong>
                                             {plus ? (
-                                              <sup className="text-[#8a4b00]">
+                                              <sup className="text-[var(--amber-ink)]">
                                                 {' '}
                                                 +{plus}
                                               </sup>

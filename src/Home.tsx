@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { CABINS, MAX_ADULTS, STOPS } from './flights';
 import type { KeyStatus, SearchForm } from './flights';
 import { money } from './Results';
 import { tripOf } from './SavedView';
@@ -37,11 +38,57 @@ export function TripType({
   );
 }
 
+// Adults, cabin and stops for one search; Settings gives a new search its starting values.
+export function TripOptions({
+  form,
+  onChange,
+}: {
+  form: SearchForm;
+  onChange: (patch: Partial<SearchForm>) => void;
+}) {
+  const pick = (
+    label: string,
+    value: number,
+    options: string[],
+    first: number,
+    key: 'adults' | 'cabin' | 'stops',
+  ) => (
+    <select
+      className="opt"
+      aria-label={label}
+      value={value}
+      onChange={(e) => onChange({ [key]: Number(e.target.value) })}
+    >
+      {options.map((o, i) => (
+        <option key={o} value={i + first}>
+          {o}
+        </option>
+      ))}
+    </select>
+  );
+  return (
+    <div className="opts" role="group" aria-label="Travellers, cabin and stops">
+      {pick(
+        'Adults',
+        form.adults ?? 1,
+        Array.from({ length: MAX_ADULTS }, (_, i) =>
+          i ? `${i + 1} adults` : '1 adult',
+        ),
+        1,
+        'adults',
+      )}
+      {pick('Cabin', form.cabin ?? 1, CABINS, 1, 'cabin')}
+      {pick('Stops', form.stops ?? 0, STOPS, 0, 'stops')}
+    </div>
+  );
+}
+
 // The Search screen before the first search: the form fills the page, with the user's own data below.
 export function Home({
   form,
   field,
   onAirports,
+  onOptions,
   round,
   onRound,
   loading,
@@ -55,6 +102,7 @@ export function Home({
   form: SearchForm;
   field: Field;
   onAirports: (k: 'from' | 'to', v: string) => void;
+  onOptions: (patch: Partial<SearchForm>) => void;
   round: boolean;
   onRound: (r: boolean) => void;
   loading: boolean;
@@ -98,7 +146,10 @@ export function Home({
 
         <form className="find" onSubmit={onSubmit} aria-label="Search flights">
           <div className="find-top">
-            <TripType round={round} onRound={onRound} />
+            <span className="flex flex-wrap items-center gap-3">
+              <TripType round={round} onRound={onRound} />
+              <TripOptions form={form} onChange={onOptions} />
+            </span>
             {routes > 0 && (
               <span className="muted small">
                 {routes} route{routes === 1 ? '' : 's'} · counts as 1 search
@@ -168,7 +219,9 @@ export function Home({
                 ? status.searchesLeft === null
                   ? 'Searches left: unavailable'
                   : `${status.searchesLeft} searches left this month`
-                : 'Add a SerpApi key for live fares'}
+                : status?.saved
+                  ? 'Sample data is on. Switch to live data'
+                  : 'Add a SerpApi key for live fares'}
             </strong>
           </button>
           <button className="q" onClick={() => onView('Alerts')}>

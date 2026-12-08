@@ -36,6 +36,18 @@ const api = {
   saveKey: (key: string): Promise<KeyStatus> =>
     ipcRenderer.invoke('key:save', key),
   removeKey: (): Promise<void> => ipcRenderer.invoke('key:remove'),
+  testKey: (): Promise<KeyStatus> => ipcRenderer.invoke('key:test'),
+  openSerpApi: (): Promise<void> => ipcRenderer.invoke('web:serpapi'),
+  openLogs: (): Promise<void> => ipcRenderer.invoke('app:logs'),
+  version: (): Promise<string> => ipcRenderer.invoke('app:version'),
+  dataFolder: (): Promise<string> => ipcRenderer.invoke('app:data-folder'),
+  openData: (): Promise<void> => ipcRenderer.invoke('app:open-data'),
+  exportData: (): Promise<boolean> => ipcRenderer.invoke('data:export'),
+  // Adds saved searches from a backup and restores its settings; null if no file was chosen.
+  importData: (): Promise<string | null> => ipcRenderer.invoke('data:import'),
+  clearHistory: (): Promise<void> => ipcRenderer.invoke('data:clear-history'),
+  // Restarts the app; the data is deleted as it starts.
+  deleteAll: (): Promise<void> => ipcRenderer.invoke('data:delete-all'),
 
   saved: (): Promise<Saved[]> => ipcRenderer.invoke('saved:list'),
   save: (form: SearchForm, budget: number | null): Promise<Saved> =>
@@ -55,7 +67,8 @@ const api = {
   },
 
   monitor: (): Promise<MonitorState> => ipcRenderer.invoke('monitor:state'),
-  saveMonitor: (s: Settings): Promise<MonitorState> =>
+  // Fields left out keep their saved values.
+  saveMonitor: (s: Partial<Settings>): Promise<MonitorState> =>
     ipcRenderer.invoke('monitor:save', s),
   saveSecret: (name: SecretName, value: string): Promise<MonitorState> =>
     ipcRenderer.invoke('monitor:secret', name, value),

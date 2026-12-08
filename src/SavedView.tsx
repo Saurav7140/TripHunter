@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { validateQuery } from './flights';
+import { optionsOf, validateQuery } from './flights';
 import type { SearchForm } from './flights';
 import { expired, formOf, lastCheck, sameForm } from './saved';
 import type { Saved } from './saved';
@@ -21,9 +21,9 @@ import {
 const today = () => new Date().toLocaleDateString('en-CA');
 
 export const tripOf = (f: SearchForm) =>
-  f.back
+  (f.back
     ? `${day(f.date)} – ${day(f.back)} · round trip`
-    : `${day(f.date)} · one way`;
+    : `${day(f.date)} · one way`) + (optionsOf(f) ? ` · ${optionsOf(f)}` : '');
 
 // Budget text from an input: '' = no budget, otherwise a positive number (main validates again).
 const budgetOf = (s: string) => (s.trim() ? Number(s) : null);
@@ -90,7 +90,11 @@ export function SaveSearch({
               </DialogHeader>
               <div className="grid gap-2">
                 <Label htmlFor="budget">
-                  Alert me at or below ({formOf(q.query).currency})
+                  Alert me at or below ({formOf(q.query).currency}
+                  {q.query.adults > 1
+                    ? `, total for ${q.query.adults} adults`
+                    : ''}
+                  )
                 </Label>
                 <Input
                   id="budget"
@@ -98,18 +102,18 @@ export function SaveSearch({
                   min="1"
                   step="1"
                   inputMode="numeric"
-                  className="h-9 bg-white"
+                  className="h-9 bg-card"
                   value={budget}
                   onChange={(e) => setBudget(e.target.value)}
                   aria-describedby="budget-hint"
                 />
                 <span id="budget-hint" className="muted small">
-                  Optional. Alerts need background checks, set up in Alerts
+                  Optional. Alerts need background checks, set up in Settings
                   {live ? '; each check uses 1 search' : ''}.
                 </span>
               </div>
               <ErrorLine text={error} />
-              <DialogFooter className="bg-white">
+              <DialogFooter className="bg-card">
                 <button
                   type="button"
                   className="ghost"
@@ -279,7 +283,7 @@ function SavedCard({
               type="number"
               min="1"
               step="1"
-              className="h-9 w-28 bg-white"
+              className="h-9 w-28 bg-card"
               value={budget}
               onChange={(e) => setBudget(e.target.value)}
               autoFocus
@@ -311,7 +315,7 @@ function SavedCard({
       {s.watch && !past && !(monitor && live) && (
         <p className="muted small">
           {live
-            ? 'Background checks are off. Turn them on in Alerts.'
+            ? 'Background checks are off. Turn them on in Settings.'
             : 'Background checks need a SerpApi key in Settings. Sample data is never monitored.'}
         </p>
       )}

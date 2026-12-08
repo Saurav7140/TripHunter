@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { MIN_PASSPHRASE, PERSONA_FIELDS } from './saved';
-import type { PersonaField, PersonaStatus } from './saved';
+import type { PersonaField, PersonaStatus, Settings } from './saved';
 import { Confirm, ErrorLine, Page, useTask } from './Page';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -26,7 +26,7 @@ function Passphrase({
         type="password"
         autoComplete="off"
         spellCheck={false}
-        className="h-9 max-w-sm bg-white"
+        className="h-9 max-w-sm bg-card"
         value={value}
         onChange={(e) => onChange(e.target.value)}
       />
@@ -39,11 +39,13 @@ function Row({
   field,
   label,
   filled,
+  clipSecs,
   onStatus,
 }: {
   field: PersonaField;
   label: string;
   filled: boolean;
+  clipSecs: number;
   onStatus: (s: PersonaStatus) => void;
 }) {
   const [shown, setShown] = useState<string | null>(null);
@@ -96,7 +98,9 @@ function Row({
                       window.triphunter.copyField(field).then(() => true),
                     )
                   ) {
-                    setNote('Copied. The clipboard clears in 30 seconds.');
+                    setNote(
+                      `Copied. The clipboard clears in ${clipSecs} seconds.`,
+                    );
                     setTimeout(() => setNote(null), 5_000);
                   }
                 }}
@@ -139,7 +143,7 @@ function Row({
             autoComplete="off"
             spellCheck={false}
             maxLength={500}
-            className="h-9 max-w-md flex-1 bg-white"
+            className="h-9 max-w-md flex-1 bg-card"
             value={edit}
             onChange={(e) => setEdit(e.target.value)}
             autoFocus
@@ -169,7 +173,9 @@ function Row({
   );
 }
 
-export function PersonaView() {
+export function PersonaView({ settings }: { settings: Settings | null }) {
+  const clipSecs = settings?.clipSecs ?? 30;
+  const lockMins = settings?.lockMins ?? 5;
   const [status, setStatus] = useState<PersonaStatus | null>(null);
   const [pass, setPass] = useState('');
   const [again, setAgain] = useState('');
@@ -369,8 +375,10 @@ export function PersonaView() {
           </div>
           <p className="muted small">
             Hidden until you reveal them. Copy puts one value on the clipboard
-            and clears it after 30 seconds; Windows clipboard history (Win+V)
-            may still keep it if you turned that on. Locks after 5 idle minutes.
+            and clears it after {clipSecs} seconds; Windows clipboard history
+            (Win+V) may still keep it if you turned that on. Locks after{' '}
+            {lockMins} idle minute{lockMins === 1 ? '' : 's'}. Change both in
+            Settings.
           </p>
           <ul className="m-0 list-none p-0">
             {PERSONA_FIELDS.map(([k, label]) => (
@@ -379,6 +387,7 @@ export function PersonaView() {
                 field={k}
                 label={label}
                 filled={status.filled.includes(k)}
+                clipSecs={clipSecs}
                 onStatus={setStatus}
               />
             ))}

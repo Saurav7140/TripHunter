@@ -12,6 +12,8 @@ import {
   bookingPage,
   serpParams,
   serpError,
+  optionsOf,
+  to12h,
 } from './flights.ts';
 
 const load = (name: string) =>
@@ -80,6 +82,27 @@ test('keeps missing data missing instead of guessing', () => {
   assert.equal(r.currency, null);
 });
 
+// A search's default options.
+const D = { cabin: 1, adults: 1, stops: 0, region: 'us' as const };
+
+test('formats 12-hour times', () => {
+  assert.deepEqual(['00:05', '09:30', '12:00', '18:45'].map(to12h), [
+    '12:05 AM',
+    '9:30 AM',
+    '12:00 PM',
+    '6:45 PM',
+  ]);
+});
+
+test('describes non-default search options', () => {
+  const f = { from: 'JFK', to: 'DEL', date: '', back: '', currency: 'USD' };
+  assert.equal(optionsOf(f), '');
+  assert.equal(
+    optionsOf({ ...f, adults: 2, cabin: 3, stops: 1, region: 'in' }),
+    '2 adults · Business · Nonstop · India prices',
+  );
+});
+
 test('validates the search form', () => {
   const ok = validateQuery(
     {
@@ -98,11 +121,19 @@ test('validates the search form', () => {
       date: '2027-03-10',
       back: null,
       currency: 'INR',
+      ...D,
     },
   });
-  const rt = (back: string) =>
+  const rt = (back: string, more = {}) =>
     validateQuery(
-      { from: 'JFK', to: 'DEL', date: '2027-03-10', back, currency: 'GBP' },
+      {
+        from: 'JFK',
+        to: 'DEL',
+        date: '2027-03-10',
+        back,
+        currency: 'GBP',
+        ...more,
+      },
       '2026-12-06',
     );
   assert.deepEqual(rt('2027-03-24'), {
@@ -112,8 +143,21 @@ test('validates the search form', () => {
       date: '2027-03-10',
       back: '2027-03-24',
       currency: 'USD', // unsupported currency falls back to USD
+      ...D,
     },
   });
+  assert.ok('error' in rt('2027-03-24', { adults: 10 }));
+  const opts = rt('2027-03-24', {
+    adults: 2,
+    cabin: 3,
+    stops: 9,
+    region: 'in',
+  });
+  assert.ok('query' in opts);
+  assert.deepEqual(
+    [opts.query.adults, opts.query.cabin, opts.query.stops, opts.query.region],
+    [2, 3, 0, 'in'], // an unknown stops value falls back to any
+  );
   assert.ok('error' in rt('2027-03-09'));
   assert.ok('error' in rt('24/03/2027'));
   assert.ok(
@@ -172,8 +216,20 @@ test('filters to the requested airports', () => {
     date: '2027-03-10',
     back: null,
     currency: 'USD',
+    ...D,
   });
   assert.equal(bom.length, 5);
+  assert.ok(
+    matchingQuery(all, {
+      ...D,
+      from: ['JFK'],
+      to: ['BOM'],
+      date: '',
+      back: null,
+      currency: 'USD',
+      stops: 1,
+    }).every((it) => it.legs.length === 1),
+  );
   assert.equal(
     matchingQuery(all, {
       from: ['EWR'],
@@ -181,6 +237,7 @@ test('filters to the requested airports', () => {
       date: '2027-03-10',
       back: null,
       currency: 'USD',
+      ...D,
     }).length,
     0,
   );
@@ -261,12 +318,17 @@ test('builds SerpApi parameters', () => {
     date: '2027-03-10',
     back: null,
     currency: 'AED' as const,
+    ...D,
+    adults: 2,
   };
   assert.deepEqual(serpParams(q), {
     engine: 'google_flights',
     hl: 'en',
     gl: 'us',
     currency: 'AED',
+    travel_class: '1',
+    adults: '2',
+    stops: '0',
     departure_id: 'JFK,EWR',
     arrival_id: 'DEL',
     outbound_date: '2027-03-10',

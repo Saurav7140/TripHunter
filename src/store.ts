@@ -11,6 +11,7 @@ export type Data = {
   settings: Settings;
   usage: Usage;
   log: AlertLog[];
+  held: string[]; // alert texts held during quiet hours
 };
 
 export const dataPath = (name: string) =>
@@ -31,6 +32,7 @@ async function read(): Promise<Data> {
     ),
     usage: { month: '', used: 0 },
     log: [],
+    held: [],
   };
   let raw: string;
   try {
@@ -51,6 +53,9 @@ async function read(): Promise<Data> {
       settings: cleanSettings(d.settings, fresh.settings),
       usage: d.usage ?? fresh.usage,
       log: Array.isArray(d.log) ? d.log : [],
+      held: Array.isArray(d.held)
+        ? d.held.filter((t) => typeof t === 'string')
+        : [],
     };
   } catch {
     // Keep the damaged file for the user rather than overwriting their saved searches.

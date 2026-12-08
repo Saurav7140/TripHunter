@@ -198,7 +198,7 @@ export function ReturnPreview({
   );
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-h-[calc(100vh-4rem)] overflow-y-auto bg-[#f7faf9] sm:max-w-[520px]">
+      <DialogContent className="max-h-[calc(100vh-4rem)] overflow-y-auto bg-secondary sm:max-w-[520px]">
         <DialogHeader>
           <DialogTitle>Return flight preview · {day(departOf(r))}</DialogTitle>
           <div className="price big">{money(r.price, currency)}</div>
@@ -234,7 +234,7 @@ export function ReturnPreview({
         <p className="muted small">
           Where to book shows after you pick this return.
         </p>
-        <DialogFooter className="bg-white sm:justify-start">
+        <DialogFooter className="bg-card sm:justify-start">
           <button
             className="primary"
             onClick={() => onPick(isLoaded(booking) ? booking : null)}

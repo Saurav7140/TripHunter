@@ -50,12 +50,27 @@ export type PriceInsight = {
 };
 export const CURRENCIES = ['USD', 'INR', 'AED'] as const;
 export type Currency = (typeof CURRENCIES)[number];
+// SerpApi Google Flights values: travel_class, stops, and gl (the market prices come from).
+export const CABINS = ['Economy', 'Premium economy', 'Business', 'First']; // travel_class 1–4
+export const STOPS = ['Any stops', 'Nonstop', 'Up to 1 stop', 'Up to 2 stops']; // stops 0–3
+export const REGIONS = [
+  ['us', 'United States'],
+  ['in', 'India'],
+  ['uk', 'United Kingdom'],
+  ['ae', 'United Arab Emirates'],
+] as const;
+export type Region = (typeof REGIONS)[number][0];
+export const MAX_ADULTS = 9; // Google Flights' party limit
 export type SearchQuery = {
   from: string[];
   to: string[];
   date: string;
   back: string | null; // return date; null = one way
   currency: Currency; // SerpApi returns Google's prices in it; no conversion
+  cabin: number; // 1 Economy … 4 First
+  adults: number;
+  stops: number; // 0 any, 1 nonstop, 2 up to 1 stop, 3 up to 2 stops
+  region: Region;
 };
 export type SearchForm = {
   from: string;
@@ -63,6 +78,11 @@ export type SearchForm = {
   date: string;
   back: string;
   currency: string;
+  // Missing on searches saved before these existed: Economy, 1 adult, any stops, United States.
+  cabin?: number;
+  adults?: number;
+  stops?: number;
+  region?: string;
 };
 export type SearchResult = {
   currency: string | null;
@@ -72,7 +92,13 @@ export type SearchResult = {
   savedAt: string | null; // when SerpApi fetched it (cached results keep their first time)
   note: string | null;
 };
-export type KeyStatus = { live: boolean; searchesLeft: number | null };
+// live = searches use the key; saved = a key is stored (it may be off while sample data is chosen).
+export type KeyStatus = {
+  live: boolean;
+  saved: boolean;
+  searchesLeft: number | null;
+  perMonth: number | null;
+};
 
 const num = (v: unknown) =>
   typeof v === 'number' && Number.isFinite(v) ? v : null;
@@ -219,8 +245,8 @@ export function parseResults(
   };
 }
 
-const CODE = /^[A-Z]{3}$/;
-const codes = (s: string) =>
+export const CODE = /^[A-Z]{3}$/;
+export const codes = (s: string) =>
   s
     .toUpperCase()
     .split(/[\s,]+/)
@@ -251,6 +277,11 @@ export function validateQuery(
     return { error: 'Choose a return date, or leave it empty for one way.' };
   if (back && back < input.date)
     return { error: 'The return date is before the departure date.' };
+  const adults = Number(input.adults ?? 1);
+  if (!Number.isInteger(adults) || adults < 1 || adults > MAX_ADULTS)
+    return { error: `Choose 1 to ${MAX_ADULTS} adults.` };
+  const cabin = Number(input.cabin ?? 1);
+  const stops = Number(input.stops ?? 0);
   return {
     query: {
       from: [...new Set(from)],
@@ -258,17 +289,38 @@ export function validateQuery(
       date: input.date,
       back,
       currency: CURRENCIES.find((c) => c === input.currency) ?? 'USD',
+      cabin: cabin >= 1 && cabin <= CABINS.length ? Math.trunc(cabin) : 1,
+      adults,
+      stops: stops >= 0 && stops < STOPS.length ? Math.trunc(stops) : 0,
+      region: REGIONS.find(([r]) => r === input.region)?.[0] ?? 'us',
     },
   };
+}
+
+// "2 adults · Business · Nonstop" for a search's non-default options; '' when it has none.
+export function optionsOf(f: SearchForm): string {
+  const a = f.adults ?? 1;
+  return [
+    a > 1 && `${a} adults`,
+    (f.cabin ?? 1) > 1 && CABINS[(f.cabin ?? 1) - 1],
+    (f.stops ?? 0) > 0 && STOPS[f.stops ?? 0],
+    (f.region ?? 'us') !== 'us' &&
+      `${REGIONS.find(([r]) => r === f.region)?.[1] ?? f.region} prices`,
+  ]
+    .filter(Boolean)
+    .join(' · ');
 }
 
 // SerpApi Google Flights parameters for a search; follow-up calls add a token to the same set.
 export function serpParams(q: SearchQuery): Record<string, string> {
   return {
     engine: 'google_flights',
-    hl: 'en',
-    gl: 'us',
+    hl: 'en', // parsing reads Google's English text
+    gl: q.region,
     currency: q.currency,
+    travel_class: String(q.cabin),
+    adults: String(q.adults),
+    stops: String(q.stops),
     departure_id: q.from.join(','),
     arrival_id: q.to.join(','),
     outbound_date: q.date,
@@ -293,14 +345,16 @@ export function serpError(status: number, json: unknown): string | null {
 const first = (it: Itinerary) => it.legs[0];
 const last = (it: Itinerary) => it.legs[it.legs.length - 1];
 
-// Keeps only itineraries that start and end at airports the user asked for.
+// Keeps only itineraries that start and end at airports the user asked for, within its stops limit.
 export function matchingQuery(
   itineraries: Itinerary[],
   q: SearchQuery,
 ): Itinerary[] {
   return itineraries.filter(
     (it) =>
-      q.from.includes(first(it).from ?? '') && q.to.includes(last(it).to ?? ''),
+      q.from.includes(first(it).from ?? '') &&
+      q.to.includes(last(it).to ?? '') &&
+      (q.stops === 0 || it.legs.length <= q.stops), // stops n allows n flights
   );
 }
 
@@ -308,6 +362,12 @@ export const departOf = (it: Itinerary) => first(it).depart;
 export const arriveOf = (it: Itinerary) => last(it).arrive;
 export const fromOf = (it: Itinerary) => first(it).from;
 export const toOf = (it: Itinerary) => last(it).to;
+
+// "18:45" → "6:45 PM".
+export function to12h(hm: string): string {
+  const h = Number(hm.slice(0, 2));
+  return `${h % 12 || 12}:${hm.slice(3, 5)} ${h < 12 ? 'AM' : 'PM'}`;
+}
 
 export function formatMinutes(m: number | null): string {
   if (m === null) return 'Duration unavailable';

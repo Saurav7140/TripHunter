@@ -1,4 +1,13 @@
 // Saved searches, fare checks, monitoring and alert settings. No Electron or DOM here, so main, renderer and tests share it.
+import {
+  CABINS,
+  CODE,
+  CURRENCIES,
+  MAX_ADULTS,
+  REGIONS,
+  STOPS,
+  codes,
+} from './flights.ts';
 import type { SearchForm, SearchQuery, SearchResult } from './flights';
 
 export type Check = {
@@ -34,7 +43,31 @@ export type Settings = {
   };
   ntfy: { on: boolean; topic: string };
   telegram: { on: boolean; chatId: string };
+  sample: boolean; // use sample data even when a key is saved
+  cache: boolean; // let SerpApi answer repeats within an hour from its free cache
+  warnBelow: number; // 0 = off; under this many searches left, warn and pause background checks
+  home: string; // From airports for a new search, comma-separated codes
+  currency: string;
+  round: boolean; // new searches start as round trips
+  sort: 'price' | 'duration';
+  cabin: number; // starting values for a new search's options (SearchForm)
+  adults: number;
+  stops: number;
+  region: string;
+  theme: 'light' | 'dark' | 'system';
+  accent: 'teal' | 'blue' | 'amber' | 'plum';
+  density: 'comfortable' | 'compact';
+  clock12: boolean; // 6:45 PM instead of 18:45
+  textSize: number; // percent, TEXT_SIZES
+  reduceMotion: boolean; // false = follow Windows
+  alertOn: 'budget' | 'low'; // at or below the budget, or any new lowest fare
+  quiet: { on: boolean; from: string; to: string }; // local HH:MM; alerts are held, then sent together
+  lockMins: number; // Persona locks after this many idle minutes (LOCK_MINS)
+  clipSecs: number; // copied Persona values leave the clipboard after this (CLIP_SECS)
 };
+export const LOCK_MINS = [1, 5, 15, 30];
+export const CLIP_SECS = [15, 30, 60];
+export const TEXT_SIZES = [90, 100, 110, 125];
 export type AlertLog = { at: string; text: string; results: string[] };
 export type Usage = { month: string; used: number };
 export type MonitorState = {
@@ -82,6 +115,27 @@ export const defaultSettings = (topic: string): Settings => ({
   email: { on: false, host: '', port: 587, secure: false, user: '', to: '' },
   ntfy: { on: false, topic },
   telegram: { on: false, chatId: '' },
+  sample: false,
+  cache: true,
+  warnBelow: 25,
+  home: '',
+  currency: 'USD',
+  round: false,
+  sort: 'price',
+  cabin: 1,
+  adults: 1,
+  stops: 0,
+  region: 'us',
+  theme: 'light',
+  accent: 'teal',
+  density: 'comfortable',
+  clock12: false,
+  textSize: 100,
+  reduceMotion: false,
+  alertOn: 'budget',
+  quiet: { on: false, from: '23:00', to: '07:00' },
+  lockMins: 5,
+  clipSecs: 30,
 });
 
 export const formOf = (q: SearchQuery): SearchForm => ({
@@ -90,13 +144,21 @@ export const formOf = (q: SearchQuery): SearchForm => ({
   date: q.date,
   back: q.back ?? '',
   currency: q.currency,
+  cabin: q.cabin,
+  adults: q.adults,
+  stops: q.stops,
+  region: q.region,
 });
+// Searches saved before options existed count as the defaults.
+const optionKey = (f: SearchForm) =>
+  `${f.cabin ?? 1}/${f.adults ?? 1}/${f.stops ?? 0}/${f.region ?? 'us'}`;
 export const sameForm = (a: SearchForm, b: SearchForm) =>
   a.from === b.from &&
   a.to === b.to &&
   a.date === b.date &&
   a.back === b.back &&
-  a.currency === b.currency;
+  a.currency === b.currency &&
+  optionKey(a) === optionKey(b);
 
 export function checkOf(r: SearchResult, at: string): Check {
   const prices = r.itineraries
@@ -134,6 +196,23 @@ export function alertFor(
   return { alert: false, alerted };
 }
 
+// A live fare below every earlier live fare of this search in the same currency; a first fare is no new low.
+export function isNewLow(c: Check, earlier: Check[]): boolean {
+  const prev = earlier
+    .filter((x) => !x.sample && x.price !== null && x.currency === c.currency)
+    .map((x) => x.price!);
+  return c.price !== null && prev.length > 0 && c.price < Math.min(...prev);
+}
+
+// Inside quiet hours at local time `now`; a window like 23:00–07:00 runs past midnight.
+export function isQuiet(q: Settings['quiet'], now: Date): boolean {
+  if (!q.on || q.from === q.to) return false;
+  const m = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3));
+  const n = now.getHours() * 60 + now.getMinutes();
+  const [a, b] = [m(q.from), m(q.to)];
+  return a < b ? n >= a && n < b : n >= a || n < b;
+}
+
 export const monthOf = (d: Date) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
 
@@ -145,11 +224,60 @@ const fmt = (n: number, currency: string | null) =>
   }).format(n);
 
 // Route and price only: alerts never carry Persona data.
-export function alertText(s: Saved, c: Check): string {
+export function alertText(s: Saved, c: Check, low = false): string {
   const trip = s.form.back
     ? `${s.form.date} to ${s.form.back}, round trip`
     : `${s.form.date}, one way`;
-  return `${s.form.from} → ${s.form.to} (${trip}): ${fmt(c.price!, c.currency)}, at or below your ${fmt(s.budget!, c.currency)} budget.`;
+  const party = (s.form.adults ?? 1) > 1 ? ` for ${s.form.adults} adults` : '';
+  return `${s.form.from} → ${s.form.to} (${trip}): ${fmt(c.price!, c.currency)}${party}, ${low ? 'the lowest fare seen for this search' : `at or below your ${fmt(s.budget!, c.currency)} budget`}.`;
+}
+
+// Saved searches from a backup file: the valid ones not already saved, up to `room`. Untrusted input.
+// `formOk` re-validates a search form (main's own check), returning null for a bad or past one.
+export function importable(
+  input: unknown,
+  have: Saved[],
+  formOk: (f: unknown) => SearchForm | null,
+  room: number,
+): Saved[] {
+  const out: Saved[] = [];
+  const okCheck = (c: Partial<Check>) =>
+    typeof c?.at === 'string' &&
+    !Number.isNaN(Date.parse(c.at)) &&
+    (c.price === null || (typeof c.price === 'number' && c.price >= 0)) &&
+    (c.currency === null || typeof c.currency === 'string') &&
+    typeof c.sample === 'boolean';
+  for (const x of Array.isArray(input) ? (input as Partial<Saved>[]) : []) {
+    if (out.length >= room) break;
+    const form = formOk(x?.form);
+    if (!form || [...have, ...out].some((s) => sameForm(s.form, form)))
+      continue;
+    const b = Number(x.budget);
+    out.push({
+      id: crypto.randomUUID(),
+      form,
+      budget:
+        x.budget !== null && b > 0 && b <= 1_000_000 ? Math.round(b) : null,
+      watch: typeof x.watch === 'boolean' ? x.watch : true,
+      created:
+        typeof x.created === 'string' && !Number.isNaN(Date.parse(x.created))
+          ? x.created
+          : new Date().toISOString(),
+      checks: (Array.isArray(x.checks) ? x.checks : [])
+        .filter(okCheck)
+        .map(({ at, price, currency, sample }) => ({
+          at,
+          price,
+          currency,
+          sample,
+        }))
+        .slice(-MAX_CHECKS),
+      tried: null,
+      error: null,
+      alerted: null,
+    });
+  }
+  return out;
 }
 
 // Untrusted settings from the renderer: keep only known fields of the right type.
@@ -164,6 +292,17 @@ export function cleanSettings(input: unknown, old: Settings): Settings {
   const port = Number(e.port);
   const cap = Number(i.cap);
   const topic = s(n.topic, old.ntfy.topic, 64);
+  const warn = Number(i.warnBelow);
+  const one = <T>(v: unknown, ok: readonly T[]) =>
+    ok.includes(v as T) ? (v as T) : null;
+  const int = (v: unknown, min: number, max: number) =>
+    Number.isInteger(v) && (v as number) >= min && (v as number) <= max
+      ? (v as number)
+      : null;
+  const home = typeof i.home === 'string' ? codes(i.home) : null;
+  const q = (i.quiet ?? {}) as Partial<Settings['quiet']>;
+  const hhmm = (v: unknown, d: string) =>
+    typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v) ? v : d;
   return {
     monitor: bool(i.monitor, old.monitor),
     hours: HOURS.includes(Number(i.hours)) ? Number(i.hours) : old.hours,
@@ -192,5 +331,37 @@ export function cleanSettings(input: unknown, old: Settings): Settings {
         ? s(t.chatId, '', 40)
         : old.telegram.chatId,
     },
+    sample: bool(i.sample, old.sample),
+    cache: bool(i.cache, old.cache),
+    warnBelow:
+      Number.isInteger(warn) && warn >= 0 && warn <= 10_000
+        ? warn
+        : old.warnBelow,
+    home:
+      home && home.length <= 10 && home.every((c) => CODE.test(c))
+        ? [...new Set(home)].join(', ')
+        : old.home,
+    currency: CURRENCIES.find((c) => c === i.currency) ?? old.currency,
+    round: bool(i.round, old.round),
+    sort: i.sort === 'price' || i.sort === 'duration' ? i.sort : old.sort,
+    cabin: int(i.cabin, 1, CABINS.length) ?? old.cabin,
+    adults: int(i.adults, 1, MAX_ADULTS) ?? old.adults,
+    stops: int(i.stops, 0, STOPS.length - 1) ?? old.stops,
+    region: REGIONS.find(([r]) => r === i.region)?.[0] ?? old.region,
+    theme: one(i.theme, ['light', 'dark', 'system'] as const) ?? old.theme,
+    accent:
+      one(i.accent, ['teal', 'blue', 'amber', 'plum'] as const) ?? old.accent,
+    density: one(i.density, ['comfortable', 'compact'] as const) ?? old.density,
+    clock12: bool(i.clock12, old.clock12),
+    textSize: one(i.textSize, TEXT_SIZES) ?? old.textSize,
+    reduceMotion: bool(i.reduceMotion, old.reduceMotion),
+    alertOn: one(i.alertOn, ['budget', 'low'] as const) ?? old.alertOn,
+    quiet: {
+      on: bool(q.on, old.quiet.on),
+      from: hhmm(q.from, old.quiet.from),
+      to: hhmm(q.to, old.quiet.to),
+    },
+    lockMins: one(i.lockMins, LOCK_MINS) ?? old.lockMins,
+    clipSecs: one(i.clipSecs, CLIP_SECS) ?? old.clipSecs,
   };
 }

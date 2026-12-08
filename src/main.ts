@@ -6,6 +6,7 @@ import {
   ipcMain,
   Menu,
   nativeImage,
+  nativeTheme,
   powerMonitor,
   safeStorage,
   session,
@@ -15,7 +16,17 @@ import {
 import type { IpcMainInvokeEvent } from 'electron';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { access, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import {
+  access,
+  appendFile,
+  mkdir,
+  readdir,
+  readFile,
+  rename,
+  rm,
+  stat,
+  writeFile,
+} from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import started from 'electron-squirrel-startup';
 import oneWay from '../fixtures/serpapi/one-way.json';
@@ -61,7 +72,10 @@ import {
   cleanSettings,
   expired,
   formOf,
+  importable,
   isDue,
+  isNewLow,
+  isQuiet,
   monthOf,
   sameForm,
 } from './saved';
@@ -72,6 +86,7 @@ import type {
   PersonaField,
   PersonaStatus,
   Saved,
+  Settings,
 } from './saved';
 import { cleanPersona, seal, unseal } from './vault';
 
@@ -83,10 +98,17 @@ let win: BrowserWindow | null = null;
 let tray: Tray | null = null;
 let quitting = false;
 
+// Theme and text size from Settings; the page's CSS follows nativeTheme through prefers-color-scheme.
+function applyLook(s: Settings) {
+  nativeTheme.themeSource = s.theme;
+  win?.webContents.setZoomFactor(s.textSize / 100);
+}
+
 function createWindow(show = true) {
   win = new BrowserWindow({
     width: 1280,
     height: 800,
+    backgroundColor: nativeTheme.shouldUseDarkColors ? '#0b1a19' : '#eef2f1', // no white flash before the page paints
     minWidth: 900,
     minHeight: 600,
     show,
@@ -106,6 +128,9 @@ function createWindow(show = true) {
   // Windows is shutting down or logging off: let the window close.
   win.on('query-session-end', () => (quitting = true));
   win.on('closed', () => (win = null));
+  win.webContents.on('did-finish-load', () =>
+    load().then((d) => applyLook(d.settings)),
+  );
 
   if (MAIN_WINDOW_VITE_DEV_SERVER_URL) {
     win.loadURL(MAIN_WINDOW_VITE_DEV_SERVER_URL);
@@ -126,6 +151,22 @@ function showWindow() {
   win.focus();
 }
 
+// A small log for problem reports. Only app events and error messages: never Persona data, keys or alert text.
+const logFile = () => path.join(app.getPath('logs'), 'triphunter.log');
+let logging: Promise<void> = Promise.resolve();
+function log(line: string) {
+  const text = `${new Date().toISOString()} ${line.replace(/api_key=[^&\s]+/g, 'api_key=…').slice(0, 500)}\n`;
+  logging = logging
+    .then(async () => {
+      // Keeps one older file once this one passes 1 MB.
+      await mkdir(app.getPath('logs'), { recursive: true });
+      if (((await stat(logFile()).catch(() => null))?.size ?? 0) > 1_000_000)
+        await rename(logFile(), `${logFile()}.old`);
+      await appendFile(logFile(), text);
+    })
+    .catch(() => {});
+}
+
 // Tells the UI that saved searches, the alert log or the searches-left count changed.
 const changed = () => win?.webContents.send('data:changed');
 
@@ -142,6 +183,10 @@ function queryOf(input: unknown): SearchQuery {
       date: text(form.date),
       back: text(form.back),
       currency: text(form.currency),
+      cabin: form.cabin,
+      adults: form.adults,
+      stops: form.stops,
+      region: text(form.region),
     },
     today,
   );
@@ -173,6 +218,9 @@ async function serp(
   params: Record<string, string>,
   key: string,
 ): Promise<unknown> {
+  // SerpApi serves an identical search from its cache for an hour, free; no_cache forces a paid fresh one.
+  if (file === 'search.json' && !(await load()).settings.cache)
+    params = { ...params, no_cache: 'true' };
   let res: Response;
   try {
     res = await fetch(
@@ -191,20 +239,29 @@ async function serp(
 }
 
 // The account call is free; it doesn't use a search.
-async function searchesLeft(key: string): Promise<number | null> {
-  const left = (
-    (await serp('account.json', {}, key)) as Record<string, unknown>
-  )?.total_searches_left;
-  return typeof left === 'number' ? left : null;
+async function account(key: string) {
+  const a = (await serp('account.json', {}, key)) as Record<string, unknown>;
+  const n = (v: unknown) => (typeof v === 'number' ? v : null);
+  return {
+    searchesLeft: n(a?.total_searches_left),
+    perMonth: n(a?.searches_per_month),
+  };
 }
 
-async function status(): Promise<KeyStatus> {
+// The key for live searches, or null for sample data (no key, or sample data chosen in Settings).
+const liveKey = async () => ((await load()).settings.sample ? null : readKey());
+
+async function status(test = false): Promise<KeyStatus> {
   const key = await readKey();
-  if (!key) return { live: false, searchesLeft: null };
-  return {
-    live: true,
-    searchesLeft: await searchesLeft(key).catch(() => null),
-  };
+  if (!key) {
+    if (test) throw new Error('No SerpApi key is saved.');
+    return { live: false, saved: false, searchesLeft: null, perMonth: null };
+  }
+  // A test shows SerpApi's error (bad key, offline); a status check just leaves the counts unknown.
+  const a = test
+    ? await account(key)
+    : await account(key).catch(() => ({ searchesLeft: null, perMonth: null }));
+  return { live: !(await load()).settings.sample, saved: true, ...a };
 }
 
 async function saveKey(input: unknown): Promise<KeyStatus> {
@@ -215,9 +272,9 @@ async function saveKey(input: unknown): Promise<KeyStatus> {
     throw new Error(
       "Windows can't encrypt the key on this PC, so it wasn't saved.",
     );
-  const left = await searchesLeft(key); // fails on a bad key before anything is stored
+  const a = await account(key); // fails on a bad key before anything is stored
   await storeKey(key);
-  return { live: true, searchesLeft: left };
+  return { live: !(await load()).settings.sample, saved: true, ...a };
 }
 
 // Sample mode (no key): real saved responses for one route.
@@ -253,17 +310,21 @@ let lastSearch: { form: SearchForm; check: Check } | null = null;
 
 async function search(input: unknown): Promise<SearchResult> {
   const q = queryOf(input);
-  const key = await readKey();
+  const key = await liveKey();
+  // The saved responses are for 1 adult in economy at US prices; other parties or cabins would be made-up fares.
+  const covered = q.adults === 1 && q.cabin === 1 && q.region === 'us';
   const r = key
     ? live(await serp('search.json', serpParams(q), key))
     : sampleResult(
-        sampleSearches.find(
-          (f) =>
-            params(f).outbound_date === q.date &&
-            (params(f).return_date ?? null) === q.back,
-        ),
+        covered
+          ? sampleSearches.find(
+              (f) =>
+                params(f).outbound_date === q.date &&
+                (params(f).return_date ?? null) === q.back,
+            )
+          : null,
         q,
-        'Sample data covers only JFK to DEL or BOM: one way on 10 Mar 2027, or round trip 10–24 Mar 2027. Add a SerpApi key in Settings for live flights.',
+        'Sample data covers only JFK to DEL or BOM for 1 adult in economy at US prices: one way on 10 Mar 2027, or round trip 10–24 Mar 2027. For live flights, add a SerpApi key or turn on live data in Settings.',
       );
   lastSearch = { form: formOf(q), check: checkOf(r, new Date().toISOString()) };
   return r;
@@ -274,7 +335,7 @@ async function returns(input: unknown, token: unknown): Promise<SearchResult> {
   const q = queryOf(input);
   if (!q.back || typeof token !== 'string')
     throw new Error('Return flights need a round trip and an outbound flight.');
-  const key = await readKey();
+  const key = await liveKey();
   if (key)
     return live(
       await serp(
@@ -286,7 +347,7 @@ async function returns(input: unknown, token: unknown): Promise<SearchResult> {
   return sampleResult(
     sampleReturns.find((f) => params(f).departure_token === token),
     null,
-    'Sample return flights exist only for the cheapest outbound flight. Add a SerpApi key in Settings for live flights.',
+    'Sample return flights exist only for the cheapest outbound flight. For live flights, add a SerpApi key or turn on live data in Settings.',
   );
 }
 
@@ -299,7 +360,7 @@ async function booking(
 ): Promise<Booking | null> {
   if (typeof token !== 'string') return null;
   const q = queryOf(input);
-  const key = await readKey();
+  const key = await liveKey();
   const json = key
     ? await serp('search.json', { ...serpParams(q), booking_token: token }, key)
     : sampleBookings.find((f) => params(f).booking_token === token);
@@ -399,26 +460,49 @@ async function removeSaved(id: unknown) {
 
 async function alert(text: string) {
   const d = await load();
-  const channels = enabled(d.settings);
-  const results = channels.length
-    ? await sendTo(channels, text, d.settings, showWindow)
-    : ['No alert channels are turned on.'];
+  let results: string[];
+  if (isQuiet(d.settings.quiet, new Date())) {
+    d.held = [...d.held, text].slice(-50);
+    results = ['Held for quiet hours.'];
+  } else {
+    const channels = enabled(d.settings);
+    results = channels.length
+      ? await sendTo(channels, text, d.settings, showWindow)
+      : ['No alert channels are turned on.'];
+  }
   d.log = [{ at: new Date().toISOString(), text, results }, ...d.log].slice(
     0,
     50,
   );
 }
 
+// Alerts held during quiet hours go out together once they end.
+async function sendHeld() {
+  const d = await load();
+  if (!d.held.length || isQuiet(d.settings.quiet, new Date())) return;
+  const text =
+    d.held.length === 1
+      ? d.held[0]
+      : `${d.held.length} fare alerts from quiet hours:\n${d.held.join('\n')}`;
+  d.held = [];
+  await alert(text);
+  await save();
+  changed();
+}
+
 // Runs the saved search (1 search when live), records its lowest fare, and alerts on live fares only.
 async function checkSaved(s: Saved): Promise<Saved> {
   try {
     const c = checkOf(await search(s.form), new Date().toISOString());
-    s.checks = [...s.checks, c].slice(-MAX_CHECKS);
+    const earlier = s.checks;
+    s.checks = [...earlier, c].slice(-MAX_CHECKS);
     s.error = null;
     if (!c.sample) {
       const a = alertFor(c.price, s.budget, s.alerted);
       s.alerted = a.alerted;
-      if (a.alert) await alert(alertText(s, c));
+      const low = (await load()).settings.alertOn === 'low';
+      if (low ? isNewLow(c, earlier) : a.alert)
+        await alert(alertText(s, c, low));
     }
     return s;
   } catch (e) {
@@ -435,13 +519,17 @@ async function checkSaved(s: Saved): Promise<Saved> {
 const localToday = () => new Date().toLocaleDateString('en-CA');
 
 let ticking = false;
+let pausedLogged = false; // logs a low-quota pause once, not every tick
 // Checks each watched, due search while the monthly cap allows; runs only with a SerpApi key.
 async function tick() {
   if (ticking) return;
   ticking = true;
   try {
+    await sendHeld().catch(() => {});
     const d = await load();
-    if (!d.settings.monitor || !(await readKey())) return;
+    const key = await liveKey();
+    if (!d.settings.monitor || !key) return;
+    let low: boolean | undefined; // asked once, only when a search is due
     for (const s of d.saved) {
       if (!d.settings.monitor) break; // turned off mid-run
       if (
@@ -454,10 +542,29 @@ async function tick() {
       const month = monthOf(new Date());
       if (d.usage.month !== month) d.usage = { month, used: 0 };
       if (d.usage.used >= d.settings.cap) break;
+      // Low-quota warning: leave the remaining searches for the user's own.
+      low ??=
+        d.settings.warnBelow > 0 &&
+        ((await account(key).catch(() => null))?.searchesLeft ?? Infinity) <
+          d.settings.warnBelow;
+      if (low) {
+        if (!pausedLogged)
+          log(
+            'Background checks paused: searches left are below the warning level.',
+          );
+        pausedLogged = true;
+        break;
+      }
+      pausedLogged = false;
       s.tried = new Date().toISOString();
       await checkSaved(s)
         .then(() => d.usage.used++)
-        .catch(() => {}); // the error is kept on the saved search
+        .catch((e) =>
+          // The error is kept on the saved search; the log gets route and message only.
+          log(
+            `Check failed, ${s.form.from} → ${s.form.to}: ${e instanceof Error ? e.message : 'unknown error'}`,
+          ),
+        );
       await save();
     }
   } finally {
@@ -522,6 +629,7 @@ async function saveSettings(input: unknown): Promise<MonitorState> {
   const d = await load();
   d.settings = cleanSettings(input, d.settings);
   await save();
+  applyLook(d.settings);
   syncTray(d.settings.monitor);
   syncStartup(d.settings.monitor && d.settings.startup);
   if (d.settings.monitor) setTimeout(() => void tick(), 5_000);
@@ -554,7 +662,7 @@ async function testAlert(channel: unknown): Promise<string> {
 
 // ---- Persona vault ----
 // The file is sealed with the user's passphrase (vault.ts), then encrypted again by Windows (DPAPI).
-// Values reach the UI only on an explicit reveal; the vault locks after 5 idle minutes and when hidden.
+// Values reach the UI only on an explicit reveal; the vault locks after the idle time in Settings and when hidden.
 
 const VAULT = 'persona.vault';
 let vault: { persona: Persona; pass: string } | null = null;
@@ -569,8 +677,11 @@ function lockPersona() {
 
 function unlocked() {
   if (!vault) throw new Error('Persona is locked. Unlock it first.');
-  clearTimeout(lockTimer);
-  lockTimer = setTimeout(lockPersona, 5 * 60_000);
+  void load().then((d) => {
+    clearTimeout(lockTimer);
+    if (vault)
+      lockTimer = setTimeout(lockPersona, d.settings.lockMins * 60_000);
+  });
   return vault;
 }
 
@@ -649,15 +760,18 @@ async function setField(f: unknown, value: unknown) {
 
 const reveal = (f: unknown) => unlocked().persona[fieldOf(f)] ?? null;
 
-// The clipboard is cleared after 30 seconds unless something else was copied since.
+// The clipboard is cleared after the time in Settings unless something else was copied since.
 async function copyField(f: unknown) {
   const value = unlocked().persona[fieldOf(f)];
   if (!value) throw new Error('This field is empty.');
   await clipboard.writeText(value);
-  setTimeout(async () => {
-    if ((await clipboard.readText().catch(() => '')) === value)
-      clipboard.clear();
-  }, 30_000);
+  setTimeout(
+    async () => {
+      if ((await clipboard.readText().catch(() => '')) === value)
+        clipboard.clear();
+    },
+    (await load()).settings.clipSecs * 1000,
+  );
 }
 
 const FILTERS = [
@@ -701,6 +815,102 @@ async function deletePersona() {
   return personaStatus();
 }
 
+// ---- Your data: backup, price history, delete everything ----
+
+const BACKUP = [{ name: 'TripHunter backup', extensions: ['json'] }];
+
+// Saved searches and settings only: keys, alert passwords and Persona live in other files and never go in.
+async function exportData(e: IpcMainInvokeEvent): Promise<boolean> {
+  const { canceled, filePath } = await dialog.showSaveDialog(windowOf(e), {
+    title: 'Back up saved searches and settings',
+    defaultPath: `TripHunter backup ${localToday()}.json`,
+    filters: BACKUP,
+  });
+  if (canceled || !filePath) return false;
+  const d = await load();
+  await writeFile(
+    filePath,
+    JSON.stringify(
+      { app: 'TripHunter', v: 1, saved: d.saved, settings: d.settings },
+      null,
+      1,
+    ),
+  );
+  return true;
+}
+
+// Adds the file's saved searches that aren't here yet and takes its settings; nothing saved here is removed.
+async function importData(e: IpcMainInvokeEvent): Promise<string | null> {
+  const { canceled, filePaths } = await dialog.showOpenDialog(windowOf(e), {
+    title: 'Restore a TripHunter backup',
+    filters: BACKUP,
+    properties: ['openFile'],
+  });
+  if (canceled || !filePaths[0]) return null;
+  const bad = "That isn't a TripHunter backup file.";
+  if ((await stat(filePaths[0])).size > 10_000_000) throw new Error(bad);
+  let file: { app?: unknown; saved?: unknown; settings?: unknown };
+  try {
+    file = JSON.parse(await readFile(filePaths[0], 'utf8'));
+  } catch {
+    throw new Error(bad);
+  }
+  if (file?.app !== 'TripHunter') throw new Error(bad);
+  const d = await load();
+  const all = Array.isArray(file.saved) ? file.saved.length : 0;
+  const added = importable(
+    file.saved,
+    d.saved,
+    (f) => {
+      try {
+        return formOf(queryOf(f));
+      } catch {
+        return null; // invalid or already departed
+      }
+    },
+    100 - d.saved.length,
+  );
+  d.saved.push(...added);
+  await saveSettings(file.settings);
+  changed();
+  const skipped = all - added.length;
+  return `Added ${added.length} saved search${added.length === 1 ? '' : 'es'}${skipped ? `, skipped ${skipped} already saved, past or invalid` : ''}. Settings restored.`;
+}
+
+async function clearHistory() {
+  const d = await load();
+  for (const s of d.saved) {
+    s.checks = [];
+    s.alerted = null;
+  }
+  await save();
+  changed();
+}
+
+// Our files in the app's data folder; Chromium's own caches there hold no TripHunter data.
+async function wipe() {
+  const dir = app.getPath('userData');
+  const ours = (await readdir(dir)).filter((f) =>
+    /^(data(\.damaged-\d+)?\.json|secrets|serpapi-key|persona\.vault)(\.tmp)?$/.test(
+      f,
+    ),
+  );
+  await Promise.all(
+    [...ours.map((f) => path.join(dir, f)), app.getPath('logs')].map((f) =>
+      rm(f, { force: true, recursive: true }),
+    ),
+  );
+  await rm(dataPath('wipe'), { force: true });
+}
+
+// Marks the data for deletion and restarts; the next start deletes it before anything is loaded, so no write can race it.
+async function deleteAll() {
+  await writeFile(dataPath('wipe'), '');
+  syncStartup(false);
+  app.relaunch({ args: process.argv.slice(1).filter((a) => a !== '--hidden') });
+  app.exit(0);
+}
+
 // The app window never navigates away or opens other windows; links go to the browser via book() and bagRules().
 app.on('web-contents-created', (_event, contents) => {
   contents.on('will-navigate', (e) => {
@@ -717,6 +927,17 @@ app.on('web-contents-created', (_event, contents) => {
 // Some APIs can only be used after this event occurs.
 app.whenReady().then(async () => {
   if (!primary) return;
+  // "Delete everything" was confirmed before the restart; a failed wipe keeps the mark and retries next start.
+  if (
+    await access(dataPath('wipe')).then(
+      () => true,
+      () => false,
+    )
+  )
+    await wipe().catch(() => {});
+  log(`TripHunter ${app.getVersion()} started.`);
+  // Monitor only: Electron still handles the crash as before.
+  process.on('uncaughtExceptionMonitor', (e) => log(`Error: ${e.message}`));
   session.defaultSession.setPermissionRequestHandler((_wc, _p, done) =>
     done(false),
   );
@@ -733,6 +954,27 @@ app.whenReady().then(async () => {
   );
   ipcMain.handle('web:bag-rules', (_e, airline: unknown) => bagRules(airline));
   ipcMain.handle('key:status', () => status());
+  ipcMain.handle('key:test', () => status(true));
+  ipcMain.handle('app:version', () => app.getVersion());
+  // Fixed addresses only: the UI can't open arbitrary links.
+  ipcMain.handle('web:serpapi', () =>
+    shell.openExternal('https://serpapi.com/users/sign_up'),
+  );
+  ipcMain.handle('app:logs', async () => {
+    log('Log folder opened.');
+    await logging;
+    const err = await shell.openPath(app.getPath('logs'));
+    if (err) throw new Error("Couldn't open the log folder.");
+  });
+  ipcMain.handle('app:data-folder', () => app.getPath('userData'));
+  ipcMain.handle('app:open-data', async () => {
+    const err = await shell.openPath(app.getPath('userData'));
+    if (err) throw new Error("Couldn't open the data folder.");
+  });
+  ipcMain.handle('data:export', (e) => exportData(e));
+  ipcMain.handle('data:import', (e) => importData(e));
+  ipcMain.handle('data:clear-history', () => clearHistory());
+  ipcMain.handle('data:delete-all', () => deleteAll());
   ipcMain.handle('key:save', (_e, key: unknown) => saveKey(key));
   ipcMain.handle('key:remove', () => rm(keyFile(), { force: true }));
 
@@ -770,6 +1012,7 @@ app.whenReady().then(async () => {
   ipcMain.handle('persona:delete', () => deletePersona());
 
   const { settings } = await load();
+  applyLook(settings); // before the window, so it opens in the right theme
   syncTray(settings.monitor);
   // Started with Windows: stay in the tray while monitoring is on.
   createWindow(!(process.argv.includes('--hidden') && settings.monitor));

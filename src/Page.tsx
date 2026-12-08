@@ -81,7 +81,7 @@ export function Confirm({
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{body}</DialogDescription>
         </DialogHeader>
-        <DialogFooter className="bg-white">
+        <DialogFooter className="bg-card">
           <button className="ghost" onClick={onCancel}>
             Cancel
           </button>
