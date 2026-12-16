@@ -35,6 +35,7 @@ import oneWayBooking from '../fixtures/serpapi/booking-options.json';
 import roundTripReturn from '../fixtures/serpapi/round-trip-return.json';
 import roundTripBooking from '../fixtures/serpapi/round-trip-booking.json';
 import {
+  CURRENCIES,
   bookingPage,
   matchingQuery,
   parseBooking,
@@ -45,6 +46,8 @@ import {
 } from './flights';
 import type {
   Booking,
+  BookingRequest,
+  Itinerary,
   KeyStatus,
   SearchForm,
   SearchQuery,
@@ -67,17 +70,18 @@ import {
   MIN_PASSPHRASE,
   PERSONA_FIELDS,
   alertFor,
-  alertText,
-  checkOf,
+  alertOf,
+  cleanFlight,
   cleanSettings,
   expired,
+  findFlight,
   formOf,
   importable,
   isDue,
   isNewLow,
   isQuiet,
   monthOf,
-  sameForm,
+  sameSaved,
 } from './saved';
 import type {
   Check,
@@ -305,9 +309,6 @@ const live = (json: unknown): SearchResult => ({
   note: null,
 });
 
-// The last search's fare, so saving that search records it without spending another.
-let lastSearch: { form: SearchForm; check: Check } | null = null;
-
 async function search(input: unknown): Promise<SearchResult> {
   const q = queryOf(input);
   const key = await liveKey();
@@ -326,7 +327,6 @@ async function search(input: unknown): Promise<SearchResult> {
         q,
         'Sample data covers only JFK to DEL or BOM for 1 adult in economy at US prices: one way on 10 Mar 2027, or round trip 10–24 Mar 2027. For live flights, add a SerpApi key or turn on live data in Settings.',
       );
-  lastSearch = { form: formOf(q), check: checkOf(r, new Date().toISOString()) };
   return r;
 }
 
@@ -373,12 +373,21 @@ async function booking(
 const PARTS: TicketPart[] = ['together', 'departing', 'returning'];
 
 // Booking links are POSTs, so a small auto-submitting page hands them to the user's browser.
-async function book(token: unknown, index: unknown, part: unknown) {
+const requestOf = (b: Booking | undefined, index: unknown, part: unknown) => {
   const p = PARTS.find((x) => x === part);
-  const req =
-    typeof token === 'string' && typeof index === 'number' && p
-      ? bookings.get(token)?.options[index]?.[p]?.request
-      : null;
+  return (
+    (typeof index === 'number' && p && b?.options[index]?.[p]?.request) || null
+  );
+};
+
+const book = (token: unknown, index: unknown, part: unknown) =>
+  openRequest(
+    typeof token === 'string'
+      ? requestOf(bookings.get(token), index, part)
+      : null,
+  );
+
+async function openRequest(req: BookingRequest | null) {
   if (!req) throw new Error('This booking link is unavailable.');
   const file = path.join(
     app.getPath('temp'),
@@ -411,29 +420,86 @@ function budgetOf(v: unknown): number | null {
 
 async function findSaved(id: unknown): Promise<Saved> {
   const s = (await load()).saved.find((x) => x.id === id);
-  if (!s) throw new Error('This saved search no longer exists.');
+  if (!s) throw new Error('This saved flight no longer exists.');
   return s;
 }
 
-async function addSaved(input: unknown, budget: unknown): Promise<Saved> {
+// Saving costs no search: the flight and its fare come from results already on screen.
+// With `alert` (the bell) it gets a price alert instead of going to Saved; a flight already
+// kept for the other one gains this one.
+async function addSaved(
+  input: unknown,
+  kindIn: unknown,
+  outIn: unknown,
+  retIn: unknown,
+  currencyIn: unknown,
+  alertIn?: { budget?: unknown },
+): Promise<Saved> {
   const form = formOf(queryOf(input));
-  const b = budgetOf(budget);
+  const kind = (['oneway', 'outbound', 'pair'] as const).find(
+    (k) => k === kindIn,
+  );
+  const out = cleanFlight(outIn);
+  const ret = kind === 'pair' ? cleanFlight(retIn) : null;
+  if (!kind || (kind === 'oneway') === !!form.back)
+    throw new Error("This flight doesn't match its search.");
+  if (!out || (kind === 'pair' && !ret))
+    throw new Error(
+      "This flight can't be tracked: its flight number or departure time is unavailable.",
+    );
+  const alert = !!alertIn;
+  const budget = alertIn ? budgetOf(alertIn.budget) : null;
   const d = await load();
-  if (d.saved.some((s) => sameForm(s.form, form)))
-    throw new Error('This search is already saved.');
+  const have = d.saved.find((s) => sameSaved(s, { kind, form, out, ret }));
+  if (have && (alert ? have.watch : have.bookmarked))
+    throw new Error(
+      alert
+        ? 'This flight already has an alert.'
+        : 'This flight is already saved.',
+    );
+  if (have) {
+    if (alert) Object.assign(have, { watch: true, budget, alerted: null });
+    else have.bookmarked = true;
+    await save();
+    return have;
+  }
   if (d.saved.length >= 100)
-    throw new Error('You can save up to 100 searches. Delete one first.');
+    throw new Error('You can save up to 100 flights. Delete one first.');
+  const price = (ret ?? out).price;
+  const currency = CURRENCIES.find((c) => c === currencyIn) ?? form.currency;
+  // Baggage and sellers already loaded for this exact flight are kept: free.
+  const token = (
+    kind === 'pair' ? retIn : kind === 'oneway' ? outIn : null
+  ) as Partial<Itinerary> | null;
+  const loaded =
+    typeof token?.bookingToken === 'string'
+      ? bookings.get(token.bookingToken)
+      : undefined;
   const s: Saved = {
     id: randomUUID(),
     form,
-    budget: b,
-    watch: true,
+    kind,
+    out,
+    ret,
+    budget,
+    watch: alert,
+    bookmarked: !alert,
     created: new Date().toISOString(),
-    checks:
-      lastSearch && sameForm(lastSearch.form, form) ? [lastSearch.check] : [],
+    checks: [
+      {
+        at: new Date().toISOString(),
+        price,
+        // The results' own currency: sample fares are USD whatever the setting.
+        currency,
+        sample: !(await liveKey()),
+      },
+    ],
     tried: null,
     error: null,
     alerted: null,
+    ...(loaded && {
+      booking: { at: new Date().toISOString(), currency, data: loaded },
+    }),
   };
   d.saved.push(s);
   await save();
@@ -448,6 +514,12 @@ async function updateSaved(id: unknown, patch: unknown): Promise<Saved> {
     s.alerted = null; // a new budget gets its own first alert
   }
   if (typeof p.watch === 'boolean') s.watch = p.watch;
+  if (typeof p.bookmarked === 'boolean') s.bookmarked = p.bookmarked;
+  // Out of both Saved and Alerts: nothing shows it any more.
+  if (!s.watch && !s.bookmarked) {
+    const d = await load();
+    d.saved = d.saved.filter((x) => x !== s);
+  }
   await save();
   return s;
 }
@@ -458,25 +530,120 @@ async function removeSaved(id: unknown) {
   await save();
 }
 
-async function alert(text: string) {
-  const d = await load();
-  let results: string[];
-  if (isQuiet(d.settings.quiet, new Date())) {
-    d.held = [...d.held, text].slice(-50);
-    results = ['Held for quiet hours.'];
-  } else {
-    const channels = enabled(d.settings);
-    results = channels.length
-      ? await sendTo(channels, text, d.settings, showWindow)
-      : ['No alert channels are turned on.'];
-  }
-  d.log = [{ at: new Date().toISOString(), text, results }, ...d.log].slice(
-    0,
-    50,
-  );
+// Baggage and sellers for a saved flight: a fresh check finds it again, then 1 booking search.
+async function loadSavedBooking(id: unknown): Promise<Saved> {
+  const s = await findSaved(id);
+  if (s.kind === 'outbound')
+    throw new Error('Baggage and booking need a return. Pick one first.');
+  const { token } = await checkSaved(s);
+  if (!token)
+    throw new Error(
+      "This flight isn't in today's results, so its booking options can't be loaded.",
+    );
+  const b = await booking(s.form, token);
+  if (!b) throw new Error('Booking options are unavailable for this flight.');
+  s.booking = {
+    at: new Date().toISOString(),
+    currency: s.checks.at(-1)?.currency ?? null,
+    data: b,
+  };
+  await save();
+  changed();
+  return s;
 }
 
-// Alerts held during quiet hours go out together once they end.
+const bookSaved = async (id: unknown, index: unknown, part: unknown) =>
+  openRequest(requestOf((await findSaved(id)).booking?.data, index, part));
+
+// Return flights offered for a saved outbound, kept so the pick can be checked against them.
+const offered = new Map<string, { out: Itinerary; back: SearchResult }>();
+async function savedReturns(id: unknown): Promise<SearchResult> {
+  const s = await findSaved(id);
+  if (s.kind !== 'outbound')
+    throw new Error('This flight already has a return.');
+  const r = await search(s.form);
+  const out = findFlight(r.itineraries, s.out);
+  if (!out?.departureToken)
+    throw new Error(
+      "This outbound isn't in today's results, so returns can't be loaded.",
+    );
+  const back = await returns(s.form, out.departureToken);
+  offered.set(s.id, { out, back });
+  return back;
+}
+
+// The picked return turns the outbound-only save into the pair; Undo restores it this session.
+const beforePair = new Map<string, Saved>();
+async function pairSaved(id: unknown, retIn: unknown): Promise<Saved> {
+  const s = await findSaved(id);
+  const o = offered.get(s.id);
+  const picked = cleanFlight(retIn);
+  const ret = o && picked && findFlight(o.back.itineraries, picked);
+  const out = o && cleanFlight(o.out);
+  if (s.kind !== 'outbound' || !ret || !out)
+    throw new Error('Load the return flights again, then pick one.');
+  const clean = cleanFlight(ret);
+  if (!clean) throw new Error("This return can't be tracked.");
+  const pair = { kind: 'pair' as const, form: s.form, out, ret: clean };
+  if ((await load()).saved.some((x) => sameSaved(x, pair)))
+    throw new Error('This round trip is already saved.');
+  beforePair.set(s.id, structuredClone(s));
+  const at = new Date().toISOString();
+  const loaded = ret.bookingToken ? bookings.get(ret.bookingToken) : undefined;
+  Object.assign(s, pair, {
+    // Earlier fares were with whichever return was cheapest, so history starts again.
+    checks: [
+      {
+        at,
+        price: ret.price,
+        currency: o.back.currency,
+        sample: o.back.sample,
+      },
+    ],
+    alerted: null,
+    error: null,
+    booking: loaded
+      ? { at, currency: o.back.currency, data: loaded }
+      : undefined,
+  });
+  offered.delete(s.id);
+  await save();
+  changed();
+  return s;
+}
+
+async function unpairSaved(id: unknown) {
+  const d = await load();
+  const i = d.saved.findIndex((s) => s.id === id);
+  const old = typeof id === 'string' ? beforePair.get(id) : undefined;
+  if (i < 0 || !old) throw new Error("This change can't be undone.");
+  d.saved[i] = old;
+  beforePair.delete(old.id);
+  await save();
+  changed();
+}
+
+async function deliver(text: string, s: Settings) {
+  const channels = enabled(s);
+  return channels.length
+    ? sendTo(channels, text, s, showWindow)
+    : ['No alert channels are turned on.'];
+}
+
+async function alert(a: ReturnType<typeof alertOf>, saved: string) {
+  const d = await load();
+  const held = isQuiet(d.settings.quiet, new Date());
+  if (held) d.held = [...d.held, a.text].slice(-50);
+  const results = held
+    ? ['Held for quiet hours.']
+    : await deliver(a.text, d.settings);
+  d.log = [
+    { at: new Date().toISOString(), ...a, saved, results, held },
+    ...d.log,
+  ].slice(0, 50);
+}
+
+// Alerts held during quiet hours go out together once they end; their log entries get the delivery.
 async function sendHeld() {
   const d = await load();
   if (!d.held.length || isQuiet(d.settings.quiet, new Date())) return;
@@ -485,15 +652,49 @@ async function sendHeld() {
       ? d.held[0]
       : `${d.held.length} fare alerts from quiet hours:\n${d.held.join('\n')}`;
   d.held = [];
-  await alert(text);
+  const results = await deliver(text, d.settings);
+  const sent = new Date().toISOString();
+  for (const l of d.log)
+    if (l.held && !l.sent) Object.assign(l, { results, sent });
   await save();
   changed();
 }
 
-// Runs the saved search (1 search when live), records its lowest fare, and alerts on live fares only.
-async function checkSaved(s: Saved): Promise<Saved> {
+// Today's fare of a saved flight: reruns its search and finds the flight again (1 search when live);
+// a pair also loads that outbound's return flights (1 more). Null price: not in today's results.
+// Also gives the found flight's booking token (one way or the pair's return), valid for a while.
+async function fareNow(
+  s: Saved,
+): Promise<{ check: Check; spent: number; token: string | null }> {
+  const r = await search(s.form);
+  let spent = r.sample ? 0 : 1;
+  const out = findFlight(r.itineraries, s.out);
+  let found = s.kind === 'oneway' ? out : null;
+  let price = out?.price ?? null;
+  let currency = r.currency;
+  if (s.kind === 'pair') {
+    price = null;
+    if (out?.departureToken) {
+      const back = await returns(s.form, out.departureToken);
+      if (!back.sample) spent++;
+      found = findFlight(back.itineraries, s.ret!);
+      price = found?.price ?? null;
+      currency = back.currency;
+    }
+  }
+  return {
+    check: { at: new Date().toISOString(), price, currency, sample: r.sample },
+    spent,
+    token: found?.bookingToken ?? null,
+  };
+}
+
+// Records the saved flight's fare now and alerts on live fares only. Returns the searches spent.
+async function checkSaved(
+  s: Saved,
+): Promise<{ spent: number; token: string | null }> {
   try {
-    const c = checkOf(await search(s.form), new Date().toISOString());
+    const { check: c, spent, token } = await fareNow(s);
     const earlier = s.checks;
     s.checks = [...earlier, c].slice(-MAX_CHECKS);
     s.error = null;
@@ -502,9 +703,9 @@ async function checkSaved(s: Saved): Promise<Saved> {
       s.alerted = a.alerted;
       const low = (await load()).settings.alertOn === 'low';
       if (low ? isNewLow(c, earlier) : a.alert)
-        await alert(alertText(s, c, low));
+        await alert(alertOf(s, c, low), s.id);
     }
-    return s;
+    return { spent, token };
   } catch (e) {
     s.error = e instanceof Error ? e.message : 'The check failed.';
     throw e;
@@ -519,7 +720,7 @@ async function checkSaved(s: Saved): Promise<Saved> {
 const localToday = () => new Date().toLocaleDateString('en-CA');
 
 let ticking = false;
-let pausedLogged = false; // logs a low-quota pause once, not every tick
+let paused: string | null = null; // since when checks wait for the low-quota warning; logged once, not every tick
 // Checks each watched, due search while the monthly cap allows; runs only with a SerpApi key.
 async function tick() {
   if (ticking) return;
@@ -548,17 +749,17 @@ async function tick() {
         ((await account(key).catch(() => null))?.searchesLeft ?? Infinity) <
           d.settings.warnBelow;
       if (low) {
-        if (!pausedLogged)
+        if (!paused)
           log(
             'Background checks paused: searches left are below the warning level.',
           );
-        pausedLogged = true;
+        paused ??= new Date().toISOString();
         break;
       }
-      pausedLogged = false;
+      paused = null;
       s.tried = new Date().toISOString();
       await checkSaved(s)
-        .then(() => d.usage.used++)
+        .then(({ spent }) => (d.usage.used += spent))
         .catch((e) =>
           // The error is kept on the saved search; the log gets route and message only.
           log(
@@ -620,6 +821,7 @@ async function monitorState(): Promise<MonitorState> {
     settings: d.settings,
     usage: d.usage.month === month ? d.usage : { month, used: 0 },
     log: d.log,
+    paused: d.settings.monitor ? paused : null,
     secrets: await hasSecrets(),
     packaged: app.isPackaged,
   };
@@ -822,7 +1024,7 @@ const BACKUP = [{ name: 'TripHunter backup', extensions: ['json'] }];
 // Saved searches and settings only: keys, alert passwords and Persona live in other files and never go in.
 async function exportData(e: IpcMainInvokeEvent): Promise<boolean> {
   const { canceled, filePath } = await dialog.showSaveDialog(windowOf(e), {
-    title: 'Back up saved searches and settings',
+    title: 'Back up saved flights and settings',
     defaultPath: `TripHunter backup ${localToday()}.json`,
     filters: BACKUP,
   });
@@ -839,7 +1041,7 @@ async function exportData(e: IpcMainInvokeEvent): Promise<boolean> {
   return true;
 }
 
-// Adds the file's saved searches that aren't here yet and takes its settings; nothing saved here is removed.
+// Adds the file's saved flights that aren't here yet and takes its settings; nothing saved here is removed.
 async function importData(e: IpcMainInvokeEvent): Promise<string | null> {
   const { canceled, filePaths } = await dialog.showOpenDialog(windowOf(e), {
     title: 'Restore a TripHunter backup',
@@ -874,7 +1076,7 @@ async function importData(e: IpcMainInvokeEvent): Promise<string | null> {
   await saveSettings(file.settings);
   changed();
   const skipped = all - added.length;
-  return `Added ${added.length} saved search${added.length === 1 ? '' : 'es'}${skipped ? `, skipped ${skipped} already saved, past or invalid` : ''}. Settings restored.`;
+  return `Added ${added.length} saved flight${added.length === 1 ? '' : 's'}${skipped ? `, skipped ${skipped} already saved, past or invalid` : ''}. Settings restored.`;
 }
 
 async function clearHistory() {
@@ -979,16 +1181,36 @@ app.whenReady().then(async () => {
   ipcMain.handle('key:remove', () => rm(keyFile(), { force: true }));
 
   ipcMain.handle('saved:list', async () => (await load()).saved);
-  ipcMain.handle('saved:add', (_e, form: unknown, budget: unknown) =>
-    addSaved(form, budget),
+  ipcMain.handle(
+    'saved:add',
+    (
+      _e,
+      form: unknown,
+      kind: unknown,
+      out: unknown,
+      ret: unknown,
+      currency: unknown,
+      alert?: { budget?: unknown },
+    ) => addSaved(form, kind, out, ret, currency, alert),
   );
+  ipcMain.handle('saved:booking', (_e, id: unknown) => loadSavedBooking(id));
+  ipcMain.handle('saved:book', (_e, id: unknown, i: unknown, part: unknown) =>
+    bookSaved(id, i, part),
+  );
+  ipcMain.handle('saved:returns', (_e, id: unknown) => savedReturns(id));
+  ipcMain.handle('saved:pair', (_e, id: unknown, ret: unknown) =>
+    pairSaved(id, ret),
+  );
+  ipcMain.handle('saved:unpair', (_e, id: unknown) => unpairSaved(id));
   ipcMain.handle('saved:update', (_e, id: unknown, patch: unknown) =>
     updateSaved(id, patch),
   );
   ipcMain.handle('saved:remove', (_e, id: unknown) => removeSaved(id));
-  ipcMain.handle('saved:check', async (_e, id: unknown) =>
-    checkSaved(await findSaved(id)),
-  );
+  ipcMain.handle('saved:check', async (_e, id: unknown) => {
+    const s = await findSaved(id);
+    await checkSaved(s);
+    return s;
+  });
 
   ipcMain.handle('monitor:state', () => monitorState());
   ipcMain.handle('monitor:save', (_e, s: unknown) => saveSettings(s));

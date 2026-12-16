@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { CABINS, MAX_ADULTS, STOPS } from './flights';
 import type { KeyStatus, SearchForm } from './flights';
 import { money } from './Results';
-import { tripOf } from './SavedView';
+import { kindOf, routeOf } from './SavedView';
 import { when } from './Page';
 import { AirportField } from './AirportField';
 import { expired, lastCheck } from './saved';
@@ -127,6 +127,7 @@ export function Home({
 
   const routes = codesOf(form.from).length * codesOf(form.to).length;
   const today = new Date().toLocaleDateString('en-CA');
+  const kept = saved && saved.filter((s) => s.bookmarked); // in Saved; the rest only have an alert
   const watched = (saved ?? []).filter(
     (s) => s.watch && !expired(s, today),
   ).length;
@@ -248,25 +249,26 @@ export function Home({
               <div>
                 <h2 id="fares-h">Your saved fares</h2>
                 <p className="muted small">
-                  Lowest fare from each search's last check. Pick one to fill
-                  the search above.
+                  Each flight's fare from its last check. Pick one to fill the
+                  search above.
                 </p>
               </div>
               <button className="link small" onClick={() => onView('Saved')}>
                 All saved
               </button>
             </div>
-            {saved === null ? (
+            {kept === null ? (
               <p className="muted small">Loading…</p>
-            ) : saved.length === 0 ? (
+            ) : kept.length === 0 ? (
               <p className="muted small">
-                No saved searches yet. Search, then press Save search.
+                No saved flights yet. Search, then press the bookmark on a
+                flight.
               </p>
             ) : (
               <ul className="fares">
-                {saved.slice(0, 5).map((s) => {
+                {kept.slice(0, 5).map((s) => {
                   const c = lastCheck(s);
-                  const route = `${s.form.from} → ${s.form.to}`;
+                  const route = routeOf(s);
                   const diff =
                     c?.price != null && s.budget !== null
                       ? c.price - s.budget
@@ -275,14 +277,14 @@ export function Home({
                     <li key={s.id}>
                       <button
                         onClick={() => onUse(s.form)}
-                        aria-label={`Fill the search with ${route}, ${tripOf(s.form)}`}
+                        aria-label={`Fill the search with ${route}, ${kindOf(s)}`}
                       >
                         <span>
                           <strong>{route}</strong>
                           <span className="muted small">
                             {expired(s, today)
                               ? 'Departure date passed'
-                              : `${tripOf(s.form)}${s.budget !== null ? ` · budget ${money(s.budget, s.form.currency)}` : ''}`}
+                              : `${kindOf(s)}${s.budget !== null ? ` · budget ${money(s.budget, c?.currency ?? s.form.currency)}` : ''}`}
                           </span>
                         </span>
                         <span className="fare">
@@ -311,10 +313,10 @@ export function Home({
               <p>MAA, BLR, CCJ in one field still costs a single search.</p>
             </div>
             <div>
-              <strong>Save it with a budget</strong>
+              <strong>Bookmark a flight, then set an alert</strong>
               <p>
-                You get one alert when the fare reaches it, and another only if
-                it drops further.
+                In Saved, Alert me… pings you once when its fare reaches your
+                budget, and again only if it drops further.
               </p>
             </div>
             <div>

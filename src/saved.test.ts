@@ -2,17 +2,47 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   alertFor,
-  alertText,
+  alertOf,
+  capEnd,
   checkOf,
+  cleanFlight,
   cleanSettings,
   defaultSettings,
+  findFlight,
+  groupOf,
   importable,
   isDue,
   isNewLow,
   isQuiet,
   monthOf,
+  scaleOf,
 } from './saved.ts';
 import type { Saved } from './saved.ts';
+import type { Itinerary } from './flights.ts';
+
+// A flight as results give it: legs in order, JFK to the last leg's airport.
+const flight = (
+  nums: string[],
+  to = 'DEL',
+  price: number | null = 400,
+): Itinerary => ({
+  id: 'best-0',
+  price,
+  minutes: 900,
+  legs: nums.map((n, i) => ({
+    airline: 'Air India',
+    flightNumber: n,
+    from: i ? 'BOM' : 'JFK',
+    to: i === nums.length - 1 ? to : 'BOM',
+    depart: `2027-03-10 1${i}:00`,
+    arrive: `2027-03-10 1${i + 1}:00`,
+    minutes: 400,
+  })),
+  layovers: [],
+  topPick: true,
+  bookingToken: 'tok',
+  departureToken: null,
+});
 import { seal, unseal } from './vault.ts';
 
 const saved = (over: Partial<Saved> = {}): Saved => ({
@@ -24,8 +54,12 @@ const saved = (over: Partial<Saved> = {}): Saved => ({
     back: '',
     currency: 'USD',
   },
+  kind: 'oneway',
+  out: flight(['AI 102']),
+  ret: null,
   budget: 400,
   watch: true,
+  bookmarked: true,
   created: '2026-12-01T00:00:00.000Z',
   checks: [],
   tried: null,
@@ -77,13 +111,48 @@ test('is due after the interval since the last check or attempt', () => {
   );
 });
 
-test('alert text has route and price only', () => {
-  const s = saved({ form: { ...saved().form, back: '2027-03-24' } });
-  assert.equal(
-    alertText(s, { at: '', price: 385, currency: 'USD', sample: false }),
-    'JFK → DEL, BOM (2027-03-10 to 2027-03-24, round trip): $385, at or below your $400 budget.',
+test('alert text has flight, route and price only', () => {
+  const s = saved({
+    form: { ...saved().form, back: '2027-03-24' },
+    kind: 'pair',
+    ret: flight(['AI 101']),
+  });
+  assert.deepEqual(
+    alertOf(s, { at: '', price: 385, currency: 'USD', sample: false }),
+    {
+      text: 'JFK → DEL, AI 102 · AI 101 (2027-03-10 to 2027-03-24, round trip): $385, at or below your $400 budget.',
+      title: 'JFK → DEL · AI 102 · AI 101',
+      detail: '$385, at or below your $400 budget.',
+    },
   );
   assert.equal(monthOf(new Date(2027, 0, 5)), '2027-01');
+});
+
+test('alerts page: groups, chart scale and when the monthly cap runs out', () => {
+  const c = (price: number | null, sample = false) => ({
+    at: '2026-12-08T00:00:00Z',
+    price,
+    currency: 'USD',
+    sample,
+  });
+  assert.equal(groupOf(saved({ checks: [c(390)] }), false), 'under');
+  assert.equal(groupOf(saved({ checks: [c(410)] }), false), 'watch');
+  assert.equal(groupOf(saved({ checks: [c(390), c(null)] }), false), 'needs');
+  assert.equal(groupOf(saved({ budget: null }), false), 'needs');
+  assert.equal(groupOf(saved({ budget: null }), true), 'watch'); // "any new low" needs no budget
+  assert.equal(groupOf(saved({ checks: [c(300, true)] }), false), 'watch'); // sample fares never count
+  assert.deepEqual(scaleOf([494, 548, 500]), { lo: 480, hi: 560, step: 20 });
+  assert.deepEqual(scaleOf([879]), { lo: 870, hi: 880, step: 10 });
+  assert.deepEqual(scaleOf([2740]), { lo: 2600, hi: 2800, step: 100 });
+  assert.deepEqual(scaleOf([41200, 46800]), {
+    lo: 40000,
+    hi: 48000,
+    step: 2000,
+  });
+  const now = new Date(2026, 11, 8, 15);
+  assert.deepEqual(capEnd(12, 22, now), new Date(2026, 11, 9));
+  assert.equal(capEnd(2, 100, now), null);
+  assert.equal(capEnd(0, 5, now), null);
 });
 
 test('keeps only valid settings from the renderer', () => {
@@ -207,20 +276,24 @@ test('quiet hours, including a window past midnight', () => {
   assert.equal(isQuiet({ ...night, on: false }, at(3)), false);
 });
 
-test('imports only valid, new saved searches from a backup', () => {
+test('imports only valid, new saved flights from a backup', () => {
   const ok = (f: unknown) =>
     (f as { date?: string })?.date === '2027-03-10'
       ? (f as Saved['form'])
       : null;
   const have = [saved()];
-  const other = { ...saved().form, to: 'BOM' };
+  const other = flight(['AI 116'], 'BOM');
+  const one = { kind: 'oneway', form: saved().form };
   const got = importable(
     [
-      { form: saved().form }, // already saved
-      { form: { ...other, date: '2020-01-01' } }, // past
+      { ...one, out: saved().out }, // already saved
+      { ...one, out: other, form: { ...saved().form, date: '2020-01-01' } }, // past
+      { ...one, out: { legs: [{ flightNumber: 'AI 9' }] } }, // no departure time
+      { ...one, kind: 'pair', out: other }, // a pair without its return
       'junk',
       {
-        form: other,
+        ...one,
+        out: other,
         budget: -5,
         watch: false,
         checks: [
@@ -240,22 +313,42 @@ test('imports only valid, new saved searches from a backup', () => {
         ],
         alerted: 1,
       },
-      { form: other }, // a duplicate within the file
+      { ...one, out: other }, // a duplicate within the file
     ],
     have,
     ok,
     10,
   );
   assert.equal(got.length, 1);
-  assert.equal(got[0].form.to, 'BOM');
+  assert.equal(got[0].out.legs[0].to, 'BOM');
+  assert.equal(got[0].out.bookingToken, null); // tokens are never kept
   assert.equal(got[0].budget, null);
   assert.equal(got[0].watch, false);
+  assert.equal(got[0].bookmarked, true); // backups from before alerts were separate
+  const kept = (x: object) =>
+    importable([{ ...one, out: other, ...x }], have, ok, 10)[0].bookmarked;
+  assert.equal(kept({ bookmarked: false }), false); // an alert only
+  assert.equal(kept({ bookmarked: false, watch: false }), true); // never in neither list
   assert.equal(got[0].alerted, null);
   assert.deepEqual(
     got[0].checks.map((c) => c.price),
     [410],
   );
-  assert.equal(importable([{ form: other }], have, ok, 0).length, 0); // no room
+  assert.equal(importable([{ ...one, out: other }], have, ok, 0).length, 0); // no room
+});
+
+test('finds a saved flight again by flight numbers and times', () => {
+  const saved = cleanFlight(flight(['AI 102', 'AI 7']))!;
+  assert.equal(saved.price, 400);
+  assert.equal(saved.departureToken, null);
+  const later = [
+    flight(['AI 102'], 'DEL', 350), // same first leg, different flight
+    { ...flight(['AI 102', 'AI 7']), id: 'other-3', price: 372 },
+  ];
+  assert.equal(findFlight(later, saved)?.price, 372);
+  assert.equal(findFlight([flight(['AI 102', 'AI 8'])], saved), null);
+  assert.equal(cleanFlight({ legs: [] }), null);
+  assert.equal(cleanFlight('junk'), null);
 });
 
 test('cleans alert trigger, quiet hours and Persona timings', () => {

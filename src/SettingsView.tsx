@@ -22,7 +22,14 @@ import type {
   SecretName,
   Settings,
 } from './saved';
-import { CLIP_SECS, HOURS, LOCK_MINS, TEXT_SIZES, lastCheck } from './saved';
+import {
+  CLIP_SECS,
+  HOURS,
+  LOCK_MINS,
+  TEXT_SIZES,
+  lastCheck,
+  searchesPerCheck,
+} from './saved';
 import { AirportField } from './AirportField';
 import { Confirm, ErrorLine, useTask } from './Page';
 import { Switch } from '@/components/ui/switch';
@@ -87,7 +94,7 @@ const SECTIONS: {
     sub: 'Background checks, limit',
     group: 'Tracking',
     icon: Activity,
-    desc: 'How often watched searches are checked, and how many of your searches checks may use.',
+    desc: 'How often flights with a price alert are checked, and how many of your searches checks may use.',
     keys: 'monitor monitoring background check checks frequency hours every cap limit monthly startup start windows tray now',
   },
   {
@@ -395,7 +402,7 @@ function FlightData({
           'A search',
           'A return-flight list',
           'Booking options & baggage',
-          'A background check',
+          'A saved flight check (a pair: 2)',
         ].map((c) => (
           <span key={c} className="set-chip">
             {c}
@@ -784,10 +791,11 @@ function Monitoring({
   }, []);
 
   const today = new Date().toLocaleDateString('en-CA');
-  const watched = (saved ?? []).filter(
-    (s) => s.watch && s.form.date >= today,
-  ).length;
-  const perMonth = Math.round((watched * 24 * 30) / settings.hours);
+  const due = (saved ?? []).filter((s) => s.watch && s.form.date >= today);
+  const watched = due.length;
+  // A pair's check also loads its return flights: 2 searches.
+  const perCheck = due.reduce((n, s) => n + searchesPerCheck(s), 0);
+  const perMonth = Math.round((perCheck * 24 * 30) / settings.hours);
   const over = perMonth > settings.cap;
 
   return (
@@ -801,7 +809,7 @@ function Monitoring({
       <section className="set-card">
         <Row
           label="Background checks"
-          hint="Checks watched saved searches while this PC is on and TripHunter is running. With checks on, closing the window keeps TripHunter in the tray; quit it from the tray icon."
+          hint="Checks your flights with a price alert while this PC is on and TripHunter is running. With checks on, closing the window keeps TripHunter in the tray; quit it from the tray icon."
         >
           <Switch
             aria-label="Background checks"
@@ -844,8 +852,8 @@ function Monitoring({
         </Row>
       </section>
       <p className={over ? 'sample' : 'live'} role="status">
-        <strong>About {perMonth} checks a month</strong> for your {watched}{' '}
-        watched search{watched === 1 ? '' : 'es'}
+        <strong>About {perMonth} searches a month</strong> for your {watched}{' '}
+        watched flight{watched === 1 ? '' : 's'}
         {over
           ? `. That is over your limit of ${settings.cap}, so checks pause once it is reached.`
           : `, within your limit of ${settings.cap}.`}{' '}
@@ -869,7 +877,7 @@ function Monitoring({
         </Row>
         <Row
           label="Check now"
-          hint="Checks every watched search that is due, without waiting."
+          hint="Checks every watched flight that is due, without waiting."
         >
           <button
             className="ghost"
@@ -1237,8 +1245,8 @@ function Notifications({ settings, save }: { settings: Settings; save: Save }) {
           label="Alert me when"
           hint={
             settings.alertOn === 'low'
-              ? "A watched search's lowest fare beats every earlier check of it, with or without a budget."
-              : "A watched search's lowest fare is at or below its budget, set on Saved."
+              ? "A watched flight's fare beats every earlier check of it, with or without a budget."
+              : "A watched flight's fare is at or below the budget set with its bell."
           }
         >
           <Seg
@@ -1362,7 +1370,7 @@ function Privacy({ settings, save }: { settings: Settings; save: Save }) {
           </button>
         </Row>
         <Row
-          label="Back up saved searches & settings"
+          label="Back up saved flights & settings"
           hint="A JSON file. Your API key, alert passwords and Persona are never included."
         >
           <span className="flex flex-none gap-2">
@@ -1411,7 +1419,7 @@ function Privacy({ settings, save }: { settings: Settings; save: Save }) {
         <div>
           <div className="set-label">Delete all app data</div>
           <p className="set-hint">
-            Removes saved searches, history, settings, your API key, alert
+            Removes saved flights, history, settings, your API key, alert
             passwords, logs and the Persona vault from this PC, then restarts
             TripHunter. Backups you exported stay. Can't be undone.
           </p>
@@ -1428,7 +1436,7 @@ function Privacy({ settings, save }: { settings: Settings; save: Save }) {
       {ask === 'import' && (
         <Confirm
           title="Import a backup?"
-          body="Adds the file's saved searches you don't have yet, skipping past ones, and replaces your settings with the file's. Nothing you've saved is removed."
+          body="Adds the file's saved flights you don't have yet, skipping past ones, and replaces your settings with the file's. Nothing you've saved is removed."
           action="Choose file…"
           onCancel={close}
           onConfirm={() => {
@@ -1446,7 +1454,7 @@ function Privacy({ settings, save }: { settings: Settings; save: Save }) {
       {ask === 'history' && (
         <Confirm
           title="Clear price history?"
-          body="Removes every recorded fare from your saved searches. The searches, budgets and alerts log stay."
+          body="Removes every recorded fare from your saved flights. The flights, budgets and alerts log stay."
           action="Clear history"
           onCancel={close}
           onConfirm={() => {

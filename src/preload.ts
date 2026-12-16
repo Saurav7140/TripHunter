@@ -1,6 +1,7 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import type {
   Booking,
+  Itinerary,
   KeyStatus,
   SearchForm,
   SearchResult,
@@ -12,6 +13,7 @@ import type {
   PersonaField,
   PersonaStatus,
   Saved,
+  SavedKind,
   SecretName,
   Settings,
 } from './saved';
@@ -50,11 +52,31 @@ const api = {
   deleteAll: (): Promise<void> => ipcRenderer.invoke('data:delete-all'),
 
   saved: (): Promise<Saved[]> => ipcRenderer.invoke('saved:list'),
-  save: (form: SearchForm, budget: number | null): Promise<Saved> =>
-    ipcRenderer.invoke('saved:add', form, budget),
+  // Saves a flight from the results on screen; costs no search.
+  save: (
+    form: SearchForm,
+    kind: SavedKind,
+    out: Itinerary,
+    ret: Itinerary | null,
+    currency: string | null, // the results' currency
+    alert?: { budget: number | null }, // the bell: a price alert instead of Saved
+  ): Promise<Saved> =>
+    ipcRenderer.invoke('saved:add', form, kind, out, ret, currency, alert),
+  // Finds the saved flight again, then loads its baggage and sellers.
+  savedBooking: (id: string): Promise<Saved> =>
+    ipcRenderer.invoke('saved:booking', id),
+  bookSaved: (id: string, index: number, part: TicketPart): Promise<void> =>
+    ipcRenderer.invoke('saved:book', id, index, part),
+  // Return flights for a saved outbound; picking one makes it the pair.
+  savedReturns: (id: string): Promise<SearchResult> =>
+    ipcRenderer.invoke('saved:returns', id),
+  pairSaved: (id: string, ret: Itinerary): Promise<Saved> =>
+    ipcRenderer.invoke('saved:pair', id, ret),
+  unpairSaved: (id: string): Promise<void> =>
+    ipcRenderer.invoke('saved:unpair', id),
   updateSaved: (
     id: string,
-    patch: { budget?: number | null; watch?: boolean },
+    patch: { budget?: number | null; watch?: boolean; bookmarked?: boolean },
   ): Promise<Saved> => ipcRenderer.invoke('saved:update', id, patch),
   removeSaved: (id: string): Promise<void> =>
     ipcRenderer.invoke('saved:remove', id),

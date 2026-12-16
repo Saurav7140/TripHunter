@@ -13,10 +13,12 @@ import { errText } from './Results';
 export function Page({
   title,
   sub,
+  wide = false,
   children,
 }: {
   title: string;
   sub: string;
+  wide?: boolean; // full window width, e.g. Saved's three columns
   children: React.ReactNode;
 }) {
   return (
@@ -28,7 +30,9 @@ export function Page({
         </div>
       </div>
       <div className="scroll min-h-0 flex-1">
-        <div className="page">{children}</div>
+        <div className="page" style={wide ? { maxWidth: 'none' } : undefined}>
+          {children}
+        </div>
       </div>
     </main>
   );

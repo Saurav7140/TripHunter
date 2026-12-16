@@ -30,7 +30,8 @@ import {
   time,
 } from './Results';
 import { Details, ReturnPreview } from './Details';
-import { SaveSearch, SavedView } from './SavedView';
+import { SaveFlight, SavedView } from './SavedView';
+import type { Toast } from './SavedView';
 import { AlertsView } from './AlertsView';
 import { PersonaView } from './PersonaView';
 import { Home, TripOptions, TripType } from './Home';
@@ -135,6 +136,16 @@ function App() {
   const [returns, setReturns] = useState<SearchResult | null>(null);
   const [pair, setPair] = useState<Pair | null>(null);
   const [undo, setUndo] = useState<{ old: Pair; now: Pair } | null>(null);
+  const [toast, setToast] = useState<Toast | null>(null); // after a bookmark click
+  const [toastHeld, setToastHeld] = useState(false); // hovered or focused: stays up
+  // The note goes by itself after a few seconds, unless the pointer or focus is on it.
+  useEffect(() => {
+    if (!toast) return setToastHeld(false);
+    if (toastHeld) return;
+    const t = setTimeout(() => setToast(null), 6000);
+    return () => clearTimeout(t);
+  }, [toast, toastHeld]);
+  const [savedFocus, setSavedFocus] = useState<string | null>(null); // opened in Saved
   const [preview, setPreview] = useState<Itinerary | null>(null);
   const [loadingId, setLoadingId] = useState<string | null>(null);
   const [returnError, setReturnError] = useState<{
@@ -384,6 +395,8 @@ function App() {
     setView(v);
     setSelectedId(null);
     setSettingsAt(at);
+    setSavedFocus(null);
+    setToast(null);
   }
   const field =
     (k: keyof SearchForm) => (e: React.ChangeEvent<HTMLInputElement>) =>
@@ -408,6 +421,7 @@ function App() {
           <SavedView
             saved={saved}
             live={!!status?.live}
+            focus={savedFocus}
             onReload={reloadSaved}
             onSearch={() => setView('Search')}
             onOpen={(f) => {
@@ -420,7 +434,14 @@ function App() {
         ) : view === 'Alerts' ? (
           <AlertsView
             live={!!status?.live}
+            saved={saved}
             onSettings={(at) => go('Settings', at)}
+            onView={(id) => {
+              go('Saved');
+              setSavedFocus(id);
+            }}
+            onSearch={() => go('Search')}
+            onReload={reloadSaved}
           />
         ) : view === 'Persona' ? (
           <PersonaView settings={settings} />
@@ -607,13 +628,6 @@ function App() {
                           Edit search
                         </button>
                       )}
-                      <SaveSearch
-                        form={searched}
-                        saved={saved}
-                        live={!result.sample}
-                        onSaved={reloadSaved}
-                        onGo={() => setView('Saved')}
-                      />
                       <button
                         className="ghost"
                         disabled={loading}
@@ -720,11 +734,25 @@ function App() {
                       action: 'Show details',
                       onSelect: details,
                     };
+                    const bookmark = {
+                      form: searched,
+                      saved,
+                      onSaved: reloadSaved,
+                      onToast: setToast,
+                    };
                     if (!searched.back)
                       return (
                         <ResultCard
                           key={it.id}
                           {...card}
+                          save={
+                            <SaveFlight
+                              {...bookmark}
+                              out={it}
+                              ret={null}
+                              currency={result!.currency}
+                            />
+                          }
                           tag={tag}
                           actions={
                             <button className="primary" onClick={details}>
@@ -753,6 +781,23 @@ function App() {
                               ]
                         }
                         tag={picked ? 'Your round trip' : tag}
+                        save={
+                          picked ? (
+                            <SaveFlight
+                              {...bookmark}
+                              out={picked.out}
+                              ret={picked.ret}
+                              currency={picked.returns.currency}
+                            />
+                          ) : open ? null : (
+                            <SaveFlight
+                              {...bookmark}
+                              out={it}
+                              ret={null}
+                              currency={result!.currency}
+                            />
+                          )
+                        }
                         actions={
                           picked ? (
                             <>
@@ -911,6 +956,53 @@ function App() {
                   })}
                 </ul>
               </div>
+              {toast && (
+                <div
+                  onMouseEnter={() => setToastHeld(true)}
+                  onMouseLeave={() => setToastHeld(false)}
+                  onFocus={() => setToastHeld(true)}
+                  onBlur={() => setToastHeld(false)}
+                  role="status"
+                  className="mx-5 mb-4 flex items-center justify-between gap-4 rounded-lg bg-sidebar px-4 py-2.5 text-sm text-sidebar-foreground"
+                >
+                  <span>{toast.text}</span>
+                  <span className="flex gap-2">
+                    {toast.id && (
+                      <>
+                        <button
+                          className="ghost"
+                          onClick={() => {
+                            go('Saved');
+                            setSavedFocus(toast.id!);
+                          }}
+                        >
+                          View in Saved
+                        </button>
+                        <button
+                          className="ghost"
+                          onClick={() => {
+                            setToast(null);
+                            // Out of Saved only: an alert it already had stays.
+                            window.triphunter
+                              .updateSaved(toast.id!, { bookmarked: false })
+                              .then(reloadSaved)
+                              .catch((e) => setToast({ text: errText(e) }));
+                          }}
+                        >
+                          Undo
+                        </button>
+                      </>
+                    )}
+                    <button
+                      className="ghost"
+                      aria-label="Dismiss"
+                      onClick={() => setToast(null)}
+                    >
+                      ×
+                    </button>
+                  </span>
+                </div>
+              )}
               {undo && (
                 <div
                   role="status"

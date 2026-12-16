@@ -178,6 +178,12 @@ h2 {
   font-size: 18px;
   flex: 0 0 auto;
 }
+/* A set bell or bookmark: filled so it reads as on at a glance */
+.icon.on {
+  background: var(--accent);
+  border-color: var(--teal);
+  color: var(--teal);
+}
 
 .app {
   height: 100vh;
@@ -1846,4 +1852,17 @@ h2 {
 /* "11:55 AM" needs a wider time column than "11:55". */
 :root[data-clock='12'] .leg {
   grid-template-columns: 74px 14px minmax(0, 1fr);
+}
+
+/* Alerts, design A */
+.head {
+  font-family: var(--head);
+  font-weight: 600;
+}
+.alerts h1 {
+  font-size: 24px;
+  line-height: 29px;
+}
+.alerts h2 {
+  font-size: 16px;
 }

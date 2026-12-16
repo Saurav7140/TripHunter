@@ -43,12 +43,12 @@ async function read(): Promise<Data> {
   try {
     const d = JSON.parse(raw) as Partial<Data>;
     return {
-      // Searches saved before currencies were added were all USD.
+      // Saved searches from before saved flights have no flight: dropped, as the user chose.
+      // Flights saved before alerts were separate were all in Saved.
       saved: Array.isArray(d.saved)
-        ? d.saved.map((s) => ({
-            ...s,
-            form: { ...s.form, currency: s.form.currency ?? 'USD' },
-          }))
+        ? d.saved
+            .filter((s) => s?.out)
+            .map((s) => ({ ...s, bookmarked: s.bookmarked ?? true }))
         : [],
       settings: cleanSettings(d.settings, fresh.settings),
       usage: d.usage ?? fresh.usage,

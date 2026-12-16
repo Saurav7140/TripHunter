@@ -59,7 +59,13 @@ const missingOf = (b: BookingState, live: boolean) =>
         ? 'Unavailable for this flight.'
         : 'Unavailable. Booking options for this flight are not in the sample data.';
 
-function Bags({ booking, live }: { booking: BookingState; live: boolean }) {
+export function Bags({
+  booking,
+  live,
+}: {
+  booking: BookingState;
+  live: boolean;
+}) {
   return isLoaded(booking) &&
     BAG_LABELS.some(([k]) => booking.baggage[k].length) ? (
     BAG_LABELS.map(
@@ -80,7 +86,7 @@ function Bags({ booking, live }: { booking: BookingState; live: boolean }) {
   );
 }
 
-function Journey({ it, title }: { it: Itinerary; title: string }) {
+export function Journey({ it, title }: { it: Itinerary; title: string }) {
   const stops = it.layovers.length
     ? `${it.layovers.length} stop${it.layovers.length > 1 ? 's' : ''} via ${it.layovers.map((l) => l.airport ?? '?').join(', ')}`
     : 'Nonstop';
@@ -159,6 +165,60 @@ function TicketRow({
         Book
       </button>
     </div>
+  );
+}
+
+// Each seller and its fare; a ticket sold in two parts shows both.
+export function Sellers({
+  booking,
+  currency,
+  onBook,
+}: {
+  booking: Booking;
+  currency: string | null;
+  onBook: (index: number, part: TicketPart) => void;
+}) {
+  return (
+    <ul className="sellers">
+      {booking.options.map((o, i) =>
+        o.departing || o.returning ? (
+          <li key={i}>
+            <span className="muted small">
+              2 separate tickets
+              {o.together?.price != null &&
+                ` · ${money(o.together.price, currency)} total`}
+            </span>
+            {o.departing && (
+              <TicketRow
+                t={o.departing}
+                label="Outbound"
+                currency={currency}
+                onBook={() => onBook(i, 'departing')}
+              />
+            )}
+            {o.returning && (
+              <TicketRow
+                t={o.returning}
+                label="Return"
+                currency={currency}
+                onBook={() => onBook(i, 'returning')}
+              />
+            )}
+          </li>
+        ) : (
+          o.together && (
+            <li key={i}>
+              <TicketRow
+                t={o.together}
+                label={null}
+                currency={currency}
+                onBook={() => onBook(i, 'together')}
+              />
+            </li>
+          )
+        ),
+      )}
+    </ul>
   );
 }
 
@@ -400,46 +460,11 @@ export function Details({
                 <strong>Where to book</strong>
                 {isLoaded(booking) && booking.options.length ? (
                   <>
-                    <ul className="sellers">
-                      {booking.options.map((o, i) =>
-                        o.departing || o.returning ? (
-                          <li key={i}>
-                            <span className="muted small">
-                              2 separate tickets
-                              {o.together?.price != null &&
-                                ` · ${money(o.together.price, currency)} total`}
-                            </span>
-                            {o.departing && (
-                              <TicketRow
-                                t={o.departing}
-                                label="Outbound"
-                                currency={currency}
-                                onBook={() => book(i, 'departing')}
-                              />
-                            )}
-                            {o.returning && (
-                              <TicketRow
-                                t={o.returning}
-                                label="Return"
-                                currency={currency}
-                                onBook={() => book(i, 'returning')}
-                              />
-                            )}
-                          </li>
-                        ) : (
-                          o.together && (
-                            <li key={i}>
-                              <TicketRow
-                                t={o.together}
-                                label={null}
-                                currency={currency}
-                                onBook={() => book(i, 'together')}
-                              />
-                            </li>
-                          )
-                        ),
-                      )}
-                    </ul>
+                    <Sellers
+                      booking={booking}
+                      currency={currency}
+                      onBook={book}
+                    />
                     {errorLine}
                     <p className="muted small">
                       Opens in your browser through Google Flights. Prices and

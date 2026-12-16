@@ -8,24 +8,37 @@ import {
   STOPS,
   codes,
 } from './flights.ts';
-import type { SearchForm, SearchQuery, SearchResult } from './flights';
+import type {
+  Booking,
+  Itinerary,
+  SearchForm,
+  SearchQuery,
+  SearchResult,
+} from './flights';
 
 export type Check = {
   at: string; // ISO time of the check
-  price: number | null; // lowest fare found; null = no flights found
+  price: number | null; // the saved flight's fare; null = not in that check's results
   currency: string | null;
   sample: boolean;
 };
+// One way; a round trip's outbound alone (Google's total with its cheapest return); or an outbound and return pair.
+export type SavedKind = 'oneway' | 'outbound' | 'pair';
 export type Saved = {
   id: string;
-  form: SearchForm; // normalized from the validated query
+  form: SearchForm; // the search that finds this flight again, normalized from the validated query
+  kind: SavedKind;
+  out: Itinerary; // as saved; tokens dropped
+  ret: Itinerary | null; // pair only
   budget: number | null; // alert at or below this fare
-  watch: boolean; // checked in the background
+  watch: boolean; // has a price alert: shown in Alerts and checked in the background
+  bookmarked: boolean; // shown in Saved; a flight in neither list is deleted
   created: string;
   checks: Check[]; // oldest first, capped at MAX_CHECKS
   tried: string | null; // last background attempt, so failures are not retried every tick
   error: string | null; // last check's failure
   alerted: number | null; // lowest fare already alerted while under budget
+  booking?: { at: string; currency: string | null; data: Booking }; // baggage and sellers, once loaded
 };
 export type Settings = {
   monitor: boolean;
@@ -68,12 +81,22 @@ export type Settings = {
 export const LOCK_MINS = [1, 5, 15, 30];
 export const CLIP_SECS = [15, 30, 60];
 export const TEXT_SIZES = [90, 100, 110, 125];
-export type AlertLog = { at: string; text: string; results: string[] };
+export type AlertLog = {
+  at: string; // when the fare was found
+  text: string; // as sent
+  results: string[]; // one line per channel tried (alerts.ts sendTo), or why nothing was sent
+  saved?: string; // the saved flight's id; entries from before Alerts design A have no id, title or detail
+  title?: string; // route and flight numbers
+  detail?: string; // fare and why it alerted
+  held?: boolean; // found during quiet hours
+  sent?: string; // when a held alert went out
+};
 export type Usage = { month: string; used: number };
 export type MonitorState = {
   settings: Settings;
   usage: Usage;
   log: AlertLog[];
+  paused: string | null; // since when background checks wait because searches left fell under warnBelow
   secrets: { smtp: boolean; telegram: boolean }; // whether each is saved; values never leave main
   packaged: boolean; // start-with-Windows needs the installed app
 };
@@ -160,6 +183,60 @@ export const sameForm = (a: SearchForm, b: SearchForm) =>
   a.currency === b.currency &&
   optionKey(a) === optionKey(b);
 
+// A flight is found again by its flight numbers and departure times; ids are only list positions.
+export const flightKey = (it: Itinerary) =>
+  it.legs.map((l) => `${l.flightNumber}@${l.depart}`).join(',');
+export const trackable = (it: Itinerary) =>
+  it.legs.every((l) => l.flightNumber && l.depart);
+export const findFlight = (list: Itinerary[], it: Itinerary) =>
+  list.find((x) => flightKey(x) === flightKey(it)) ?? null;
+type Ident = Pick<Saved, 'kind' | 'form' | 'out' | 'ret'>;
+export const sameSaved = (a: Ident, b: Ident) =>
+  a.kind === b.kind &&
+  sameForm(a.form, b.form) &&
+  flightKey(a.out) === flightKey(b.out) &&
+  (a.ret ? flightKey(a.ret) : '') === (b.ret ? flightKey(b.ret) : '');
+// Searches one check spends: a pair also loads its outbound's return flights.
+export const searchesPerCheck = (s: Pick<Saved, 'kind'>) =>
+  s.kind === 'pair' ? 2 : 1;
+
+// A flight from the renderer or a backup file: untrusted, so only known fields of the right type.
+// Null when it can't be found again (a leg without its flight number or departure time).
+export function cleanFlight(input: unknown): Itinerary | null {
+  const o = (input ?? {}) as Partial<Itinerary>;
+  const str = (v: unknown, max: number) =>
+    typeof v === 'string' && v.trim() ? v.slice(0, max) : null;
+  const num = (v: unknown) =>
+    typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : null;
+  if (!Array.isArray(o.legs) || !o.legs.length || o.legs.length > 8)
+    return null;
+  const it: Itinerary = {
+    id: 'saved',
+    price: num(o.price),
+    minutes: num(o.minutes),
+    legs: o.legs.map((l: Partial<Itinerary['legs'][number]>) => ({
+      airline: str(l?.airline, 80),
+      flightNumber: str(l?.flightNumber, 16),
+      from: str(l?.from, 4),
+      to: str(l?.to, 4),
+      depart: str(l?.depart, 16),
+      arrive: str(l?.arrive, 16),
+      minutes: num(l?.minutes),
+    })),
+    layovers: (Array.isArray(o.layovers) ? o.layovers : [])
+      .slice(0, 8)
+      .map((l: Partial<Itinerary['layovers'][number]>) => ({
+        airport: str(l?.airport, 4),
+        minutes: num(l?.minutes),
+        overnight: l?.overnight === true,
+      })),
+    topPick: false,
+    bookingToken: null,
+    departureToken: null,
+  };
+  return trackable(it) ? it : null;
+}
+
 export function checkOf(r: SearchResult, at: string): Check {
   const prices = r.itineraries
     .map((it) => it.price)
@@ -223,13 +300,63 @@ const fmt = (n: number, currency: string | null) =>
     maximumFractionDigits: 0,
   }).format(n);
 
-// Route and price only: alerts never carry Persona data.
-export function alertText(s: Saved, c: Check, low = false): string {
-  const trip = s.form.back
-    ? `${s.form.date} to ${s.form.back}, round trip`
-    : `${s.form.date}, one way`;
+// Flight, route and price only: alerts never carry Persona data. title and detail are the Alerts page's lines.
+export function alertOf(
+  s: Saved,
+  c: Check,
+  low = false,
+): { text: string; title: string; detail: string } {
+  const trip =
+    s.kind === 'pair'
+      ? `${s.form.date} to ${s.form.back}, round trip`
+      : s.kind === 'outbound'
+        ? `${s.form.date}, outbound of a round trip back ${s.form.back}`
+        : `${s.form.date}, one way`;
+  const legs = s.ret ? [...s.out.legs, ...s.ret.legs] : s.out.legs;
+  const flights = legs.map((l) => l.flightNumber).join(' · ');
   const party = (s.form.adults ?? 1) > 1 ? ` for ${s.form.adults} adults` : '';
-  return `${s.form.from} → ${s.form.to} (${trip}): ${fmt(c.price!, c.currency)}${party}, ${low ? 'the lowest fare seen for this search' : `at or below your ${fmt(s.budget!, c.currency)} budget`}.`;
+  const route = `${s.out.legs[0].from} → ${s.out.legs.at(-1)!.to}`;
+  const detail = `${fmt(c.price!, c.currency)}${party}, ${low ? 'the lowest fare seen for this flight' : `at or below your ${fmt(s.budget!, c.currency)} budget`}.`;
+  return {
+    text: `${route}, ${flights} (${trip}): ${detail}`,
+    title: `${route} · ${flights}`,
+    detail,
+  };
+}
+
+// ---- Alerts page ----
+
+// Where a watched flight sorts: at or under budget, needs the user (no budget to alert on,
+// missing from the last check, or the check failing), or still watching. Live checks only.
+export function groupOf(s: Saved, low: boolean): 'under' | 'needs' | 'watch' {
+  const c = s.checks.filter((x) => !x.sample).at(-1);
+  if ((!low && s.budget === null) || s.error || c?.price === null)
+    return 'needs';
+  return c && s.budget !== null && c.price! <= s.budget ? 'under' : 'watch';
+}
+
+// A fare chart's y scale: a round step, half a step of room under the lowest value, at most 5 steps.
+export function scaleOf(values: number[]) {
+  const [min, max] = [Math.min(...values), Math.max(...values)];
+  // Steps start at a tenth of the fare's magnitude, so a flat history isn't drawn on a $1 scale.
+  for (let e = 10 ** Math.max(0, Math.floor(Math.log10(max)) - 1); ; e *= 10)
+    for (const step of [e, 2 * e, 2.5 * e, 5 * e]) {
+      if (!Number.isInteger(step)) continue;
+      const lo = Math.floor((min - step / 2) / step) * step;
+      const hi = Math.ceil(max / step) * step;
+      if ((hi - lo) / step <= 5) return { lo, hi, step };
+    }
+}
+
+// The day this month's background-search cap runs out at `perDay`; null if it lasts the month.
+export function capEnd(perDay: number, left: number, now: Date): Date | null {
+  if (perDay <= 0) return null;
+  const end = new Date(
+    now.getFullYear(),
+    now.getMonth(),
+    now.getDate() + Math.floor(Math.max(left, 0) / perDay),
+  );
+  return end < new Date(now.getFullYear(), now.getMonth() + 1, 1) ? end : null;
 }
 
 // Saved searches from a backup file: the valid ones not already saved, up to `room`. Untrusted input.
@@ -250,15 +377,29 @@ export function importable(
   for (const x of Array.isArray(input) ? (input as Partial<Saved>[]) : []) {
     if (out.length >= room) break;
     const form = formOk(x?.form);
-    if (!form || [...have, ...out].some((s) => sameForm(s.form, form)))
+    const kind = (['oneway', 'outbound', 'pair'] as const).find(
+      (k) => k === x?.kind,
+    );
+    const flight = cleanFlight(x?.out);
+    const ret = kind === 'pair' ? cleanFlight(x?.ret) : null;
+    if (
+      !form ||
+      !kind ||
+      !flight ||
+      (kind === 'pair' && !ret) ||
+      (kind === 'oneway') === !!form.back
+    )
       continue;
+    const s = { kind, form, out: flight, ret };
+    if ([...have, ...out].some((h) => sameSaved(h, s))) continue;
     const b = Number(x.budget);
     out.push({
       id: crypto.randomUUID(),
-      form,
+      ...s,
       budget:
         x.budget !== null && b > 0 && b <= 1_000_000 ? Math.round(b) : null,
-      watch: typeof x.watch === 'boolean' ? x.watch : true,
+      watch: x.watch !== false,
+      bookmarked: x.bookmarked !== false || x.watch === false, // never in neither list
       created:
         typeof x.created === 'string' && !Number.isNaN(Date.parse(x.created))
           ? x.created

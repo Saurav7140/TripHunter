@@ -107,6 +107,7 @@ type CardProps = {
   selected: boolean;
   action: string; // what clicking the card does
   onSelect: () => void;
+  save?: React.ReactNode; // the bookmark, just left of the actions
   actions: React.ReactNode;
   children?: React.ReactNode;
 };
@@ -124,6 +125,7 @@ export function ResultCard({
   selected,
   action,
   onSelect,
+  save,
   actions,
   children,
 }: CardProps) {
@@ -199,6 +201,7 @@ export function ResultCard({
           <span className="muted small">Baggage unavailable until loaded</span>
         </span>
       </button>
+      {save}
       <div className="act">
         {actions}
         {selected && <span className="sel-note">Details open →</span>}
