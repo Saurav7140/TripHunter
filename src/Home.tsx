@@ -225,14 +225,19 @@ export function Home({
                   : 'Add a SerpApi key for live fares'}
             </strong>
           </button>
-          <button className="q" onClick={() => onView('Alerts')}>
+          <button
+            className="q"
+            onClick={() =>
+              onView(monitor?.settings.monitor ? 'Alerts' : 'Settings')
+            }
+          >
             <span className="muted small">Background checks</span>
             <strong>
               {!monitor
                 ? '…'
                 : monitor.settings.monitor
                   ? `On · every ${monitor.settings.hours} h · ${watched} watched`
-                  : 'Off · turn on in Alerts'}
+                  : 'Off · turn on in Settings'}
             </strong>
           </button>
           <button className="q" onClick={() => onView('Alerts')}>
