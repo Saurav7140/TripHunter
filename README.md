@@ -1,3 +1,5 @@
+<img src="assets/logo.svg" width="96" alt="TripHunter logo">
+
 # TripHunter
 
 A Windows desktop app for comparing flights across several departure and arrival airports in one search, watching the fares you care about, and getting told when they drop.
