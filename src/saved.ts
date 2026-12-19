@@ -73,6 +73,7 @@ export type Settings = {
   clock12: boolean; // 6:45 PM instead of 18:45
   textSize: number; // percent, TEXT_SIZES
   reduceMotion: boolean; // false = follow Windows
+  personaStyle: 'document' | 'columns' | 'map'; // the unlocked Persona page's design
   alertOn: 'budget' | 'low'; // at or below the budget, or any new lowest fare
   quiet: { on: boolean; from: string; to: string }; // local HH:MM; alerts are held, then sent together
   lockMins: number; // Persona locks after this many idle minutes (LOCK_MINS)
@@ -105,26 +106,112 @@ export type SecretName = keyof MonitorState['secrets'];
 export type Channel = 'desktop' | 'email' | 'ntfy' | 'telegram';
 export const CHANNELS: Channel[] = ['desktop', 'email', 'ntfy', 'telegram'];
 
-// Persona fields; the values themselves live only in main (vault.ts).
+// Persona: one traveller. Values live only in main (vault.ts); the UI gets personaView's masked copy.
+// The third column is how much the unlocked screen shows without Reveal: 0 all, -1 nothing, n the last n characters.
 export const PERSONA_FIELDS = [
-  ['name', 'Full legal name'],
-  ['passport', 'Passport number'],
-  ['passportExpiry', 'Passport expiry'],
-  ['visa', 'Visa number'],
-  ['visaExpiry', 'Visa expiry'],
-  ['mobile', 'Mobile number'],
-  ['email', 'Email address'],
-  ['address', 'Home address'],
+  ['name', 'Full legal name', 0],
+  ['dob', 'Date of birth', -1],
+  ['sex', 'Sex', 0],
+  ['birthplace', 'Place of birth', 0],
+  ['mobile', 'Mobile number', 4],
+  ['email', 'Email address', -1],
+  ['address', 'Home address', -1],
+  ['emergencyName', 'Emergency contact', -1],
+  ['emergencyRelation', 'Their relation to you', 0],
+  ['emergencyPhone', 'Their phone', 4],
+  ['seat', 'Seat preference', 0],
+  ['meal', 'Meal preference', 0],
 ] as const;
 export type PersonaField = (typeof PERSONA_FIELDS)[number][0];
-export type Persona = Partial<Record<PersonaField, string>>;
+export const PERSONA_DATES: PersonaField[] = ['dob'];
+export const DOC_KINDS = [
+  ['passport', 'Passport'],
+  ['visa', 'Visa'],
+  ['permit', 'Residence permit'],
+  ['id', 'National ID'],
+  ['other', 'Other ID'],
+] as const;
+export type DocKind = (typeof DOC_KINDS)[number][0];
+// A passport, visa, permit or ID. country is an ISO code (countries.json); dates are YYYY-MM-DD or ''.
+export type PersonaDoc = {
+  id: string;
+  kind: DocKind;
+  country: string;
+  type: string; // e.g. B1/B2 visitor, Residence, Aadhaar
+  nationality: string; // passports only
+  number: string;
+  issued: string;
+  expires: string; // '' = never expires
+  entries: '' | 'single' | 'multiple';
+  cover?: Cover; // passports only; missing = navy
+};
+// Passport cover colours the user can pick; there is no reliable per-country source to set them for you.
+export const COVERS = [
+  ['navy', 'Navy', '#1d2a5a'],
+  ['burgundy', 'Burgundy', '#6b1d2a'],
+  ['green', 'Green', '#1f4a33'],
+  ['black', 'Black', '#17171a'],
+] as const;
+export type Cover = (typeof COVERS)[number][0];
+export type Persona = Partial<Record<PersonaField, string>> & {
+  docs?: PersonaDoc[];
+};
 export type PersonaStatus = {
   exists: boolean;
   unlocked: boolean;
-  filled: PersonaField[]; // which fields hold a value; the values stay in main
+  view: Persona | null; // personaView of the unlocked vault
+  pin: boolean; // the vault file opens with a PIN (older vaults: passphrase only)
+  needsPin: boolean; // unlocked with the passphrase or a backup: a PIN must be chosen
+};
+// What the UI asks main to reveal or copy: a field, or doc:<id> for a document's number.
+export type PersonaKey = PersonaField | `doc:${string}`;
+export const DOC_MASK = 3;
+export type PersonaPatch = {
+  fields?: Partial<Record<PersonaField, string>>; // '' clears a field
+  doc?: PersonaDoc; // replaces the document with its id, or adds it (id '')
+  removeDoc?: string;
 };
 
+export const mask = (v: string, show: number) =>
+  show === 0
+    ? v
+    : '•'.repeat(show < 0 ? 8 : Math.max(3, v.length - show)) +
+      (show > 0 ? v.slice(-show) : '');
+
+// The vault as the unlocked screen may see it: secret values masked.
+export function personaView(p: Persona): Persona {
+  const out: Persona = {};
+  for (const [k, , show] of PERSONA_FIELDS) {
+    const v = p[k];
+    if (v) out[k] = mask(v, show);
+  }
+  out.docs = (p.docs ?? []).map((d) => ({
+    ...d,
+    number: d.number && mask(d.number, DOC_MASK),
+  }));
+  return out;
+}
+
+// Passports get the six-month warning many countries ask for; anything else 90 days.
+export function expiry(date: string, today: string, passport = false) {
+  if (!date) return { state: 'none' as const, days: null };
+  const days = Math.round((Date.parse(date) - Date.parse(today)) / 86_400_000);
+  const state =
+    days < 0 ? 'expired' : days < (passport ? 183 : 90) ? 'renew' : 'valid';
+  return { state: state as 'expired' | 'renew' | 'valid', days };
+}
+
 export const MIN_PASSPHRASE = 10;
+
+// Six digits, not one digit repeated or a straight run like 123456.
+export const pinProblem = (pin: string) =>
+  !/^\d{6}$/.test(pin)
+    ? 'Use six digits.'
+    : /^(\d)\1{5}$/.test(pin) ||
+        '0123456789'.includes(pin) ||
+        '9876543210'.includes(pin)
+      ? 'That PIN is easy to guess. Try another.'
+      : null;
 
 export const MAX_CHECKS = 200;
 export const HOURS = [3, 6, 12, 24];
@@ -155,6 +242,7 @@ export const defaultSettings = (topic: string): Settings => ({
   clock12: false,
   textSize: 100,
   reduceMotion: false,
+  personaStyle: 'document',
   alertOn: 'budget',
   quiet: { on: false, from: '23:00', to: '07:00' },
   lockMins: 5,
@@ -496,6 +584,9 @@ export function cleanSettings(input: unknown, old: Settings): Settings {
     clock12: bool(i.clock12, old.clock12),
     textSize: one(i.textSize, TEXT_SIZES) ?? old.textSize,
     reduceMotion: bool(i.reduceMotion, old.reduceMotion),
+    personaStyle:
+      one(i.personaStyle, ['document', 'columns', 'map'] as const) ??
+      old.personaStyle,
     alertOn: one(i.alertOn, ['budget', 'low'] as const) ?? old.alertOn,
     quiet: {
       on: bool(q.on, old.quiet.on),

@@ -10,7 +10,8 @@ import type {
 import type {
   Channel,
   MonitorState,
-  PersonaField,
+  PersonaKey,
+  PersonaPatch,
   PersonaStatus,
   Saved,
   SavedKind,
@@ -99,17 +100,23 @@ const api = {
   runChecks: (): Promise<void> => ipcRenderer.invoke('monitor:run'),
 
   persona: (): Promise<PersonaStatus> => ipcRenderer.invoke('persona:status'),
-  createPersona: (pass: string): Promise<PersonaStatus> =>
-    ipcRenderer.invoke('persona:create', pass),
-  unlockPersona: (pass: string): Promise<PersonaStatus> =>
-    ipcRenderer.invoke('persona:unlock', pass),
+  createPersona: (pin: string, pass: string): Promise<PersonaStatus> =>
+    ipcRenderer.invoke('persona:create', { pin, pass }),
+  unlockPersona: (
+    key: { pin: string } | { pass: string },
+  ): Promise<PersonaStatus> => ipcRenderer.invoke('persona:unlock', key),
+  setPersonaPin: (pin: string): Promise<PersonaStatus> =>
+    ipcRenderer.invoke('persona:pin', pin),
   lockPersona: (): Promise<void> => ipcRenderer.invoke('persona:lock'),
-  setField: (field: PersonaField, value: string): Promise<PersonaStatus> =>
-    ipcRenderer.invoke('persona:set', field, value),
-  reveal: (field: PersonaField): Promise<string | null> =>
-    ipcRenderer.invoke('persona:reveal', field),
-  copyField: (field: PersonaField): Promise<void> =>
-    ipcRenderer.invoke('persona:copy', field),
+  savePersona: (patch: PersonaPatch): Promise<PersonaStatus> =>
+    ipcRenderer.invoke('persona:save', patch),
+  // Development builds only: replaces the vault with a made-up traveller.
+  samplePersona: (): Promise<PersonaStatus> =>
+    ipcRenderer.invoke('persona:sample'),
+  reveal: (key: PersonaKey): Promise<string | null> =>
+    ipcRenderer.invoke('persona:reveal', key),
+  copyField: (key: PersonaKey): Promise<void> =>
+    ipcRenderer.invoke('persona:copy', key),
   exportPersona: (): Promise<boolean> => ipcRenderer.invoke('persona:export'),
   importPersona: (pass: string): Promise<PersonaStatus | null> =>
     ipcRenderer.invoke('persona:import', pass),

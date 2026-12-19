@@ -8,6 +8,8 @@ import {
   cleanFlight,
   cleanSettings,
   defaultSettings,
+  expiry,
+  pinProblem,
   findFlight,
   groupOf,
   importable,
@@ -15,6 +17,7 @@ import {
   isNewLow,
   isQuiet,
   monthOf,
+  personaView,
   scaleOf,
 } from './saved.ts';
 import type { Saved } from './saved.ts';
@@ -43,7 +46,7 @@ const flight = (
   bookingToken: 'tok',
   departureToken: null,
 });
-import { seal, unseal } from './vault.ts';
+import { cleanPersona, seal, unseal } from './vault.ts';
 
 const saved = (over: Partial<Saved> = {}): Saved => ({
   id: 'a',
@@ -236,16 +239,143 @@ test('cleans search defaults and data-source settings', () => {
 
 test('seals and opens the Persona vault', async () => {
   const sealed = await seal(
-    { name: 'Test Person', passport: 'X1234567' },
+    { name: 'Test Person', mobile: '+44 7700 900123' },
     'correct horse battery',
   );
-  assert.equal(sealed.includes('X1234567'), false);
+  assert.equal(sealed.includes('900123'), false);
   assert.deepEqual(await unseal(sealed, 'correct horse battery'), {
     name: 'Test Person',
-    passport: 'X1234567',
+    mobile: '+44 7700 900123',
+    docs: [],
   });
   await assert.rejects(unseal(sealed, 'wrong passphrase'), /Wrong passphrase/);
   await assert.rejects(unseal('not json', 'x'), /Wrong passphrase/);
+});
+
+test('an old vault keeps its passport and visa as documents', () => {
+  const p = cleanPersona({
+    name: ' Meera Nair ',
+    passport: 'Z1234567',
+    passportExpiry: '2027-05-02',
+    visa: 'K0418842',
+    visaExpiry: '2033-08-14',
+    mobile: '+91 98470 21356',
+    passportCountry: 'india', // not a code: dropped
+    dob: '14/02/1991', // not a date: dropped
+  });
+  assert.equal(p.name, 'Meera Nair');
+  assert.equal(p.dob, undefined);
+  assert.equal('passport' in p, false);
+  assert.deepEqual(
+    p.docs!.map((d) => ({ ...d, id: '' })),
+    [
+      {
+        id: '',
+        kind: 'passport',
+        country: '',
+        type: '',
+        nationality: '',
+        number: 'Z1234567',
+        issued: '',
+        expires: '2027-05-02',
+        entries: '',
+      },
+      {
+        id: '',
+        kind: 'visa',
+        country: '',
+        type: '',
+        nationality: '',
+        number: 'K0418842',
+        issued: '',
+        expires: '2033-08-14',
+        entries: '',
+      },
+    ],
+  );
+  assert.match(p.docs![0].id, /^[\w-]+$/);
+  // A vault with documents but the passport still in fields: the passport goes first.
+  const r = cleanPersona({
+    nationality: 'Indian',
+    passportCountry: 'IN',
+    passportIssued: '2019-03-12',
+    docs: [{ id: 'v1', kind: 'visa', country: 'AE' }],
+  });
+  assert.equal('nationality' in r, false);
+  assert.deepEqual(
+    r.docs!.map((d) => [d.kind, d.country, d.nationality, d.issued]),
+    [
+      ['passport', 'IN', 'Indian', '2019-03-12'],
+      ['visa', 'AE', '', ''],
+    ],
+  );
+  // Documents in the new shape keep their id; unknown kinds are dropped.
+  const q = cleanPersona({
+    docs: [{ id: 'a1', kind: 'permit', country: 'AE' }, { kind: 'card' }],
+  });
+  assert.deepEqual(
+    q.docs!.map((d) => [d.id, d.kind, d.country]),
+    [['a1', 'permit', 'AE']],
+  );
+});
+
+test('the unlocked view masks secrets and shows the rest', () => {
+  const v = personaView({
+    name: 'Meera Nair',
+    dob: '1991-02-14',
+    mobile: '+91 98470 21356',
+    email: 'meera@example.com',
+    seat: 'Aisle',
+    docs: [
+      {
+        id: 'a',
+        kind: 'visa',
+        country: 'US',
+        type: '',
+        nationality: '',
+        number: 'K0418842',
+        issued: '',
+        expires: '',
+        entries: '',
+      },
+      {
+        id: 'p',
+        kind: 'passport',
+        country: 'IN',
+        type: '',
+        nationality: 'Indian',
+        number: 'Z1234567',
+        issued: '',
+        expires: '2027-05-02',
+        entries: '',
+      },
+    ],
+  });
+  assert.equal(v.name, 'Meera Nair');
+  assert.equal(v.dob, '••••••••');
+  assert.equal(v.docs![1].number, '•••••567');
+  assert.equal(v.docs![1].expires, '2027-05-02');
+  assert.equal(v.mobile, '•••••••••••1356');
+  assert.equal(v.email, '••••••••');
+  assert.equal(v.seat, 'Aisle');
+  assert.equal(v.docs![0].number, '•••••842');
+  assert.equal(v.docs![0].country, 'US');
+});
+
+test('expiry warns six months ahead for passports, 90 days otherwise', () => {
+  const today = '2026-12-17';
+  assert.deepEqual(expiry('2027-05-02', today, true), {
+    state: 'renew',
+    days: 136,
+  });
+  assert.deepEqual(expiry('2027-05-02', today), { state: 'valid', days: 136 });
+  assert.deepEqual(expiry('2027-03-01', today), { state: 'renew', days: 74 });
+  assert.deepEqual(expiry('2026-11-03', today), {
+    state: 'expired',
+    days: -44,
+  });
+  assert.deepEqual(expiry('2026-12-17', today), { state: 'renew', days: 0 });
+  assert.deepEqual(expiry('', today), { state: 'none', days: null });
 });
 
 test('a new low beats every earlier live fare in the same currency', () => {
@@ -367,4 +497,26 @@ test('cleans alert trigger, quiet hours and Persona timings', () => {
   assert.equal(s.lockMins, 15);
   assert.equal(s.clipSecs, 30);
   assert.equal(cleanSettings({ alertOn: 'any' }, old).alertOn, 'budget');
+});
+
+test('cleanPersona keeps a known passport cover and drops anything else', () => {
+  const p = cleanPersona({
+    docs: [
+      { kind: 'passport', cover: 'burgundy' },
+      { kind: 'passport', cover: 'url(evil)' },
+      { kind: 'visa', cover: 'green' },
+    ],
+  });
+  assert.deepEqual(
+    p.docs!.map((d) => d.cover),
+    ['burgundy', undefined, undefined],
+  );
+});
+
+test('pinProblem refuses non-digits and easy PINs', () => {
+  assert.equal(pinProblem('482913'), null);
+  assert.equal(pinProblem('48291'), 'Use six digits.');
+  assert.equal(pinProblem('48291a'), 'Use six digits.');
+  for (const easy of ['000000', '777777', '123456', '345678', '987654'])
+    assert.match(pinProblem(easy) ?? '', /easy to guess/);
 });

@@ -68,6 +68,7 @@ import {
   CHANNELS,
   MAX_CHECKS,
   MIN_PASSPHRASE,
+  pinProblem,
   PERSONA_FIELDS,
   alertFor,
   alertOf,
@@ -82,17 +83,17 @@ import {
   isQuiet,
   monthOf,
   sameSaved,
+  personaView,
 } from './saved';
 import type {
   Check,
   MonitorState,
   Persona,
-  PersonaField,
   PersonaStatus,
   Saved,
   Settings,
 } from './saved';
-import { cleanPersona, seal, unseal } from './vault';
+import { cleanPersona, seal, sealText, unseal, unsealText } from './vault';
 
 // Squirrel install/uninstall events quit at once; so does a second copy, after showing the first one.
 const primary = !started && app.requestSingleInstanceLock();
@@ -863,11 +864,14 @@ async function testAlert(channel: unknown): Promise<string> {
 }
 
 // ---- Persona vault ----
-// The file is sealed with the user's passphrase (vault.ts), then encrypted again by Windows (DPAPI).
-// Values reach the UI only on an explicit reveal; the vault locks after the idle time in Settings and when hidden.
+// The file holds two sealed copies (vault.ts): one opened by the 6-digit PIN (it also carries the passphrase,
+// for backups), one by the recovery passphrase. Windows (DPAPI) encrypts the whole file again, which is what
+// keeps a copied file's PIN copy from being guessed on another PC. Older files: the passphrase copy alone.
+// The UI sees a masked view (personaView); full values only on an explicit reveal; the vault locks after the idle time in Settings and when hidden.
 
 const VAULT = 'persona.vault';
-let vault: { persona: Persona; pass: string } | null = null;
+// pin is null after a passphrase or backup unlock, until a PIN is chosen.
+let vault: { persona: Persona; pass: string; pin: string | null } | null = null;
 let lockTimer: ReturnType<typeof setTimeout> | undefined;
 
 function lockPersona() {
@@ -893,17 +897,45 @@ const vaultExists = () =>
     () => false,
   );
 
-async function writeVault(persona: Persona, pass: string) {
+async function writeVault(persona: Persona, pass: string, pin: string | null) {
   if (!safeStorage.isEncryptionAvailable())
     throw new Error(
       "Windows can't encrypt data on this PC, so Persona wasn't saved.",
     );
-  await writeAtomic(
-    VAULT,
-    safeStorage.encryptString(await seal(persona, pass)),
-  );
-  vault = { persona, pass };
+  const rec = seal(persona, pass);
+  const text = pin
+    ? JSON.stringify({
+        v: 2,
+        pin: await sealText(JSON.stringify({ persona, pass }), pin),
+        rec: await rec,
+      })
+    : await rec;
+  await writeAtomic(VAULT, safeStorage.encryptString(text));
+  vault = { persona, pass, pin };
   unlocked();
+}
+
+async function readVault(): Promise<{ pin?: string; rec: string }> {
+  if (!(await vaultExists())) throw new Error('There is no Persona vault yet.');
+  let text: string;
+  try {
+    text = safeStorage.decryptString(await readFile(dataPath(VAULT)));
+  } catch {
+    throw new Error(
+      "This PC's Windows account can't open the vault. Restore it from a backup file.",
+    );
+  }
+  let f: { v?: number; pin: string; rec: string } | null = null;
+  try {
+    f = JSON.parse(text);
+  } catch {} // damaged: unseal below gives its one plain message
+  return f?.v === 2 ? f : { rec: text };
+}
+
+function pinOf(v: unknown): string {
+  const problem = typeof v === 'string' ? pinProblem(v) : 'Use six digits.';
+  if (problem) throw new Error(problem);
+  return v as string;
 }
 
 function passOf(v: unknown): string {
@@ -915,56 +947,155 @@ function passOf(v: unknown): string {
 }
 
 async function personaStatus(): Promise<PersonaStatus> {
+  const exists = await vaultExists();
   return {
-    exists: await vaultExists(),
+    exists,
     unlocked: !!vault,
-    filled: vault ? (Object.keys(vault.persona) as PersonaField[]) : [],
+    view: vault ? personaView(vault.persona) : null,
+    pin: vault
+      ? !!vault.pin
+      : exists && !!(await readVault().catch(() => null))?.pin,
+    needsPin: !!vault && !vault.pin,
   };
 }
 
-async function createPersona(pass: unknown) {
-  const p = passOf(pass);
+async function createPersona(input: unknown) {
+  const { pin, pass } = (input ?? {}) as Record<string, unknown>;
+  const p = passOf(pass),
+    n = pinOf(pin);
   if (await vaultExists()) throw new Error('A Persona vault already exists.');
-  await writeVault({}, p);
+  await writeVault({}, p, n);
   return personaStatus();
 }
 
-async function unlockPersona(pass: unknown) {
-  if (typeof pass !== 'string' || !pass)
-    throw new Error('Enter your passphrase.');
-  if (!(await vaultExists())) throw new Error('There is no Persona vault yet.');
-  let sealed: string;
-  try {
-    sealed = safeStorage.decryptString(await readFile(dataPath(VAULT)));
-  } catch {
-    throw new Error(
-      "This PC's Windows account can't open the vault. Restore it from a backup file.",
-    );
+// { pin } for every day; { pass } for an older vault or a forgotten PIN, which then asks for a new PIN.
+async function unlockPersona(input: unknown) {
+  const { pin, pass } = (input ?? {}) as Record<string, unknown>;
+  const f = await readVault();
+  if (typeof pin === 'string') {
+    if (!f.pin) throw new Error('This vault opens with your passphrase.');
+    let o: { persona: unknown; pass: string };
+    try {
+      o = JSON.parse(await unsealText(f.pin, pin));
+    } catch {
+      throw new Error("That PIN didn't match.");
+    }
+    vault = { persona: cleanPersona(o.persona), pass: o.pass, pin };
+  } else {
+    if (typeof pass !== 'string' || !pass)
+      throw new Error('Enter your passphrase.');
+    vault = { persona: await unseal(f.rec, pass), pass, pin: null };
   }
-  vault = { persona: await unseal(sealed, pass), pass };
   unlocked();
   return personaStatus();
 }
 
-const fieldOf = (f: unknown): PersonaField => {
-  const k = PERSONA_FIELDS.find(([x]) => x === f)?.[0];
-  if (!k) throw new Error('Unknown Persona field.');
-  return k;
-};
-
-async function setField(f: unknown, value: unknown) {
+async function setPersonaPin(pin: unknown) {
   const v = unlocked();
-  if (typeof value !== 'string' || value.length > 500)
-    throw new Error('Use at most 500 characters.');
-  await writeVault(cleanPersona({ ...v.persona, [fieldOf(f)]: value }), v.pass);
+  await writeVault(v.persona, v.pass, pinOf(pin));
   return personaStatus();
 }
 
-const reveal = (f: unknown) => unlocked().persona[fieldOf(f)] ?? null;
+// A field's value, or doc:<id> for that document's number.
+function valueOf(key: unknown): string {
+  const p = unlocked().persona;
+  if (typeof key === 'string' && key.startsWith('doc:'))
+    return p.docs?.find((d) => 'doc:' + d.id === key)?.number ?? '';
+  const k = PERSONA_FIELDS.find(([x]) => x === key)?.[0];
+  if (!k) throw new Error('Unknown Persona field.');
+  return p[k] ?? '';
+}
+
+// One edit: some fields (empty clears one), one document added or replaced, or one removed.
+async function savePersona(patch: unknown) {
+  const v = unlocked();
+  const { fields, doc, removeDoc } = (patch ?? {}) as Record<string, unknown>;
+  if (JSON.stringify(patch ?? null).length > 20_000)
+    throw new Error('That edit is too long.');
+  const next: Record<string, unknown> = { ...v.persona };
+  if (fields && typeof fields === 'object')
+    for (const [k] of PERSONA_FIELDS)
+      if (k in fields) next[k] = (fields as Record<string, unknown>)[k];
+  let docs = v.persona.docs ?? [];
+  if (doc && typeof doc === 'object') {
+    const id = (doc as { id?: unknown }).id;
+    docs = docs.some((d) => d.id === id)
+      ? docs.map((d) => (d.id === id ? (doc as typeof d) : d))
+      : [...docs, { ...(doc as object), id: '' } as (typeof docs)[number]];
+  }
+  if (typeof removeDoc === 'string')
+    docs = docs.filter((d) => d.id !== removeDoc);
+  await writeVault(cleanPersona({ ...next, docs }), v.pass, v.pin);
+  return personaStatus();
+}
+
+// Dev builds only: a made-up traveller replaces the vault, so the Persona screens can be tried without retyping.
+async function samplePersona() {
+  if (app.isPackaged)
+    throw new Error('Sample data is only in development builds.');
+  const doc = (d: Record<string, string>) => ({ id: '', ...d });
+  await writeVault(
+    cleanPersona({
+      name: 'Maya Quinn',
+      dob: '1991-03-09',
+      sex: 'Female',
+      birthplace: 'Belfast',
+      mobile: '+971 50 412 7789',
+      email: 'maya.quinn@example.com',
+      address: 'Apt 1204, Marina Gate 2, Dubai',
+      emergencyName: 'Ruth Quinn',
+      emergencyRelation: 'Mother',
+      emergencyPhone: '+44 7700 900461',
+      seat: 'Aisle',
+      meal: 'Vegetarian (VGML)',
+      docs: [
+        doc({
+          kind: 'passport',
+          country: 'GB',
+          nationality: 'British',
+          number: '548213907',
+          issued: '2017-05-02',
+          expires: '2027-04-02',
+        }),
+        doc({
+          kind: 'passport',
+          country: 'IE',
+          nationality: 'Irish',
+          cover: 'burgundy',
+          number: 'PA4829163',
+          issued: '2023-08-14',
+          expires: '2033-08-13',
+        }),
+        doc({
+          kind: 'visa',
+          country: 'US',
+          type: 'B1/B2 visitor',
+          number: 'R7731406',
+          issued: '2022-02-10',
+          expires: '2032-02-08',
+          entries: 'multiple',
+        }),
+        doc({
+          kind: 'permit',
+          country: 'AE',
+          type: 'Residence',
+          number: '784199455218732',
+          issued: '2025-01-10',
+          expires: '2027-01-09',
+        }),
+      ],
+    }),
+    unlocked().pass,
+    unlocked().pin,
+  );
+  return personaStatus();
+}
+
+const reveal = (key: unknown) => valueOf(key) || null;
 
 // The clipboard is cleared after the time in Settings unless something else was copied since.
-async function copyField(f: unknown) {
-  const value = unlocked().persona[fieldOf(f)];
+async function copyField(key: unknown) {
+  const value = valueOf(key);
   if (!value) throw new Error('This field is empty.');
   await clipboard.writeText(value);
   setTimeout(
@@ -1007,7 +1138,7 @@ async function importPersona(e: IpcMainInvokeEvent, pass: unknown) {
   if ((await stat(filePaths[0])).size > 1_000_000)
     throw new Error("That isn't a TripHunter Persona file.");
   const persona = await unseal(await readFile(filePaths[0], 'utf8'), pass);
-  await writeVault(persona, pass);
+  await writeVault(persona, pass, null); // passphrase-only until a PIN is chosen
   return personaStatus();
 }
 
@@ -1222,9 +1353,13 @@ app.whenReady().then(async () => {
 
   ipcMain.handle('persona:status', () => personaStatus());
   ipcMain.handle('persona:create', (_e, pass: unknown) => createPersona(pass));
-  ipcMain.handle('persona:unlock', (_e, pass: unknown) => unlockPersona(pass));
+  ipcMain.handle('persona:unlock', (_e, input: unknown) =>
+    unlockPersona(input),
+  );
+  ipcMain.handle('persona:pin', (_e, pin: unknown) => setPersonaPin(pin));
   ipcMain.handle('persona:lock', () => lockPersona());
-  ipcMain.handle('persona:set', (_e, f: unknown, v: unknown) => setField(f, v));
+  ipcMain.handle('persona:save', (_e, patch: unknown) => savePersona(patch));
+  ipcMain.handle('persona:sample', () => samplePersona());
   ipcMain.handle('persona:reveal', (_e, f: unknown) => reveal(f));
   ipcMain.handle('persona:copy', (_e, f: unknown) => copyField(f));
   ipcMain.handle('persona:export', (e) => exportPersona(e));

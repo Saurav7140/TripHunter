@@ -86,7 +86,7 @@ const SECTIONS: {
     group: 'General',
     icon: Palette,
     desc: 'Make TripHunter comfortable to read, day or night.',
-    keys: 'appearance theme dark light night mode colour color accent density compact text size font zoom motion animation time 12 24 hour clock',
+    keys: 'appearance theme dark light night mode colour color accent density compact persona style document columns map text size font zoom motion animation time 12 24 hour clock',
   },
   {
     id: 'monitor',
@@ -710,6 +710,21 @@ function Appearance({ settings, save }: { settings: Settings; save: Save }) {
               ['compact', 'Compact'],
             ]}
             onChange={(density) => save({ density })}
+          />
+        </Row>
+        <Row
+          label="Persona style"
+          hint="How the unlocked Persona page looks: your documents drawn large, a colour column each, or on a world map."
+        >
+          <Seg
+            label="Persona style"
+            value={settings.personaStyle}
+            options={[
+              ['document', 'Document'],
+              ['columns', 'Columns'],
+              ['map', 'Map'],
+            ]}
+            onChange={(personaStyle) => save({ personaStyle })}
           />
         </Row>
         <Row label="Time format" hint="Departure 18:45 or 6:45 PM.">
