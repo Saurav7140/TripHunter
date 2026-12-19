@@ -86,7 +86,7 @@ const SECTIONS: {
     group: 'General',
     icon: Palette,
     desc: 'Make TripHunter comfortable to read, day or night.',
-    keys: 'appearance theme dark light night mode colour color accent density compact persona style document columns map text size font zoom motion animation time 12 24 hour clock',
+    keys: 'appearance theme dark light night mode colour color accent density compact text size font zoom motion animation time 12 24 hour clock',
   },
   {
     id: 'monitor',
@@ -710,21 +710,6 @@ function Appearance({ settings, save }: { settings: Settings; save: Save }) {
               ['compact', 'Compact'],
             ]}
             onChange={(density) => save({ density })}
-          />
-        </Row>
-        <Row
-          label="Persona style"
-          hint="How the unlocked Persona page looks: your documents drawn large, a colour column each, or on a world map."
-        >
-          <Seg
-            label="Persona style"
-            value={settings.personaStyle}
-            options={[
-              ['document', 'Document'],
-              ['columns', 'Columns'],
-              ['map', 'Map'],
-            ]}
-            onChange={(personaStyle) => save({ personaStyle })}
           />
         </Row>
         <Row label="Time format" hint="Departure 18:45 or 6:45 PM.">
@@ -1526,6 +1511,7 @@ function Privacy({ settings, save }: { settings: Settings; save: Save }) {
 
 function About() {
   const [version, setVersion] = useState('');
+  const [latest, setLatest] = useState<string | null>(); // undefined: not checked yet
   const { busy, error, run } = useTask();
   useEffect(() => {
     window.triphunter
@@ -1543,13 +1529,36 @@ function About() {
           <div className="flex-1">
             <div className="font-heading text-lg font-semibold">TripHunter</div>
             <p className="set-hint">Version {version || '…'} · Windows</p>
+            {latest !== undefined && (
+              <p className="set-hint" role="status">
+                {latest
+                  ? `Version ${latest} is out.`
+                  : "You're on the latest version."}
+              </p>
+            )}
           </div>
-          <span className="flex items-center gap-2">
-            <span className="set-soon">Coming soon</span>
-            <button className="ghost" disabled>
-              Check for updates
+          {latest ? (
+            <button
+              className="primary"
+              onClick={() =>
+                run('download', () => window.triphunter.downloadUpdate())
+              }
+            >
+              Download
             </button>
-          </span>
+          ) : (
+            <button
+              className="ghost"
+              disabled={!!busy}
+              onClick={() =>
+                run('update', async () =>
+                  setLatest(await window.triphunter.checkUpdate()),
+                )
+              }
+            >
+              {busy === 'update' ? 'Checking…' : 'Check for updates'}
+            </button>
+          )}
         </div>
       </section>
       <section className="set-card">

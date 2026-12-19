@@ -28,7 +28,6 @@ import {
   writeFile,
 } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
-import started from 'electron-squirrel-startup';
 import oneWay from '../fixtures/serpapi/one-way.json';
 import roundTrip from '../fixtures/serpapi/round-trip-outbound.json';
 import oneWayBooking from '../fixtures/serpapi/booking-options.json';
@@ -68,6 +67,7 @@ import {
   CHANNELS,
   MAX_CHECKS,
   MIN_PASSPHRASE,
+  newerVersion,
   pinProblem,
   PERSONA_FIELDS,
   alertFor,
@@ -95,8 +95,8 @@ import type {
 } from './saved';
 import { cleanPersona, seal, sealText, unseal, unsealText } from './vault';
 
-// Squirrel install/uninstall events quit at once; so does a second copy, after showing the first one.
-const primary = !started && app.requestSingleInstanceLock();
+// A second copy quits at once, after showing the first one.
+const primary = app.requestSingleInstanceLock();
 if (!primary) app.quit();
 
 let win: BrowserWindow | null = null;
@@ -1148,6 +1148,40 @@ async function deletePersona() {
   return personaStatus();
 }
 
+// ---- Check for updates (Settings › About): asks GitHub only when clicked; no auto-update ----
+const REPO = 'Saurav7140/TripHunter';
+let update: string | null = null; // the newer release's page; the UI can't pass a link of its own
+
+async function checkUpdate(): Promise<string | null> {
+  const res = await fetch(
+    `https://api.github.com/repos/${REPO}/releases?per_page=10`,
+    {
+      headers: { Accept: 'application/vnd.github+json' },
+      signal: AbortSignal.timeout(15_000),
+    },
+  ).catch(() => null);
+  if (!res?.ok) throw new Error("Couldn't reach GitHub. Try again later.");
+  const releases = (await res.json()) as {
+    tag_name: string;
+    html_url: string;
+    draft: boolean;
+  }[];
+  // Betas are GitHub pre-releases, which /releases/latest leaves out.
+  const top = releases
+    .filter((r) => !r.draft && typeof r.tag_name === 'string')
+    .reduce<(typeof releases)[number] | null>(
+      (best, r) =>
+        !best || newerVersion(r.tag_name, best.tag_name) ? r : best,
+      null,
+    );
+  const ok =
+    top &&
+    newerVersion(top.tag_name, app.getVersion()) &&
+    top.html_url.startsWith(`https://github.com/${REPO}/releases/`);
+  update = ok ? top.html_url : null;
+  return ok ? top.tag_name.replace(/^v/, '') : null;
+}
+
 // ---- Your data: backup, price history, delete everything ----
 
 const BACKUP = [{ name: 'TripHunter backup', extensions: ['json'] }];
@@ -1289,6 +1323,8 @@ app.whenReady().then(async () => {
   ipcMain.handle('key:status', () => status());
   ipcMain.handle('key:test', () => status(true));
   ipcMain.handle('app:version', () => app.getVersion());
+  ipcMain.handle('app:update', () => checkUpdate());
+  ipcMain.handle('app:download', () => update && shell.openExternal(update));
   // Fixed addresses only: the UI can't open arbitrary links.
   ipcMain.handle('web:serpapi', () =>
     shell.openExternal('https://serpapi.com/users/sign_up'),

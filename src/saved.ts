@@ -203,6 +203,34 @@ export function expiry(date: string, today: string, passport = false) {
 
 export const MIN_PASSPHRASE = 10;
 
+// True when version a (GitHub tag, a leading v allowed) is newer than b, by SemVer: 0.1.0 > 0.1.0-beta.2 > 0.1.0-beta.1.
+export function newerVersion(a: string, b: string): boolean {
+  const split = (v: string) => {
+    const [core, pre] = v.replace(/^v/, '').split(/-(.*)/s);
+    return {
+      core: core.split('.').map(Number),
+      pre: pre ? pre.split('.') : [],
+    };
+  };
+  const x = split(a),
+    y = split(b);
+  for (let i = 0; i < 3; i++)
+    if ((x.core[i] || 0) !== (y.core[i] || 0))
+      return (x.core[i] || 0) > (y.core[i] || 0);
+  if (!x.pre.length || !y.pre.length) return !x.pre.length && !!y.pre.length;
+  for (let i = 0; i < Math.max(x.pre.length, y.pre.length); i++) {
+    const p = x.pre[i],
+      q = y.pre[i];
+    if (p === q) continue;
+    if (p === undefined || q === undefined) return q === undefined;
+    const n = /^\d+$/.test(p),
+      m = /^\d+$/.test(q);
+    if (n && m) return Number(p) > Number(q);
+    return n !== m ? m : p > q; // numbers sort before words
+  }
+  return false;
+}
+
 // Six digits, not one digit repeated or a straight run like 123456.
 export const pinProblem = (pin: string) =>
   !/^\d{6}$/.test(pin)

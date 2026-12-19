@@ -9,6 +9,7 @@ import {
   cleanSettings,
   defaultSettings,
   expiry,
+  newerVersion,
   pinProblem,
   findFlight,
   groupOf,
@@ -519,4 +520,14 @@ test('pinProblem refuses non-digits and easy PINs', () => {
   assert.equal(pinProblem('48291a'), 'Use six digits.');
   for (const easy of ['000000', '777777', '123456', '345678', '987654'])
     assert.match(pinProblem(easy) ?? '', /easy to guess/);
+});
+
+test('newerVersion follows SemVer, betas before the release', () => {
+  assert.equal(newerVersion('v0.1.0-beta.2', '0.1.0-beta.1'), true);
+  assert.equal(newerVersion('0.1.0-beta.10', '0.1.0-beta.9'), true);
+  assert.equal(newerVersion('0.1.0', '0.1.0-beta.3'), true);
+  assert.equal(newerVersion('0.2.0-beta.1', '0.1.5'), true);
+  assert.equal(newerVersion('0.1.0-beta.1', '0.1.0-beta.1'), false);
+  assert.equal(newerVersion('0.1.0-beta.1', '0.1.0'), false);
+  assert.equal(newerVersion('v0.1.0-beta.1', '0.1.0-beta.2'), false);
 });

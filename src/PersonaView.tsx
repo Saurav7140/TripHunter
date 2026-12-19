@@ -28,9 +28,7 @@ import {
   COUNTRIES,
   DocObject,
   docCard,
-  PersonaColumns,
   PersonaDocument,
-  PersonaMap,
   vaultModel,
 } from './PersonaStyles';
 import type { EditTarget, Vault } from './PersonaStyles';
@@ -506,16 +504,11 @@ function Unlocked({
     remove: onDelete,
     sample: import.meta.env.DEV ? () => setSampling(true) : undefined,
   };
-  const style = settings?.personaStyle ?? 'document';
+  // shortcut: the beta ships the Document style only; PersonaColumns and PersonaMap (PersonaStyles.tsx)
+  // return with the personaStyle setting once they have the Document style's latest changes.
   return (
     <main className="results persona-main" aria-labelledby="page-h">
-      {style === 'columns' ? (
-        <PersonaColumns v={v} today={today} />
-      ) : style === 'map' ? (
-        <PersonaMap v={v} />
-      ) : (
-        <PersonaDocument v={v} />
-      )}
+      <PersonaDocument v={v} />
       {sampling && (
         <Confirm
           title="Replace your vault with sample data?"
