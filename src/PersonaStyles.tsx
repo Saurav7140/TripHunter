@@ -217,7 +217,9 @@ export function vaultModel(
 
 // Expiry said aloud on picker buttons, since the dots are visual only.
 const warnOf = (c: Card) =>
-  c.state === 'renew' || c.state === 'expired' ? `, ${c.line.toLowerCase()}` : '';
+  c.state === 'renew' || c.state === 'expired'
+    ? `, ${c.line.toLowerCase()}`
+    : '';
 
 // Show and Copy under one value. Copy goes through main, which clears the clipboard later.
 function Actions({ f, v, cls }: { f: Fact; v: Vault; cls: string }) {

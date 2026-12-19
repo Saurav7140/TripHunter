@@ -1,0 +1,11 @@
+{
+  "singleQuote": true,
+  "printWidth": 80,
+  "sortPackageJson": false,
+  "ignorePatterns": [
+    "*.md",
+    "fixtures/",
+    "**/airports.json",
+    "**/countries.json"
+  ]
+}

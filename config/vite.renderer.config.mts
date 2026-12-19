@@ -18,7 +18,9 @@ const csp = (dev: boolean) =>
 
 // https://vitejs.dev/config
 export default defineConfig({
-  resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
+  resolve: {
+    alias: { '@': fileURLToPath(new URL('../src', import.meta.url)) },
+  },
   plugins: [
     react(),
     tailwindcss(),

@@ -10,9 +10,7 @@ const config: ForgeConfig = {
     icon: 'assets/icon', // .ico on Windows
   },
   rebuildConfig: {},
-  makers: [
-    new MakerZIP({}, ['darwin']),
-  ],
+  makers: [new MakerZIP({}, ['darwin'])],
   plugins: [
     new VitePlugin({
       // `build` can specify multiple entry builds, which can be Main process, Preload scripts, Worker process, etc.
@@ -21,19 +19,19 @@ const config: ForgeConfig = {
         {
           // `entry` is just an alias for `build.lib.entry` in the corresponding file of `config`.
           entry: 'src/main.ts',
-          config: 'vite.main.config.mts',
+          config: 'config/vite.main.config.mts',
           target: 'main',
         },
         {
           entry: 'src/preload.ts',
-          config: 'vite.preload.config.mts',
+          config: 'config/vite.preload.config.mts',
           target: 'preload',
         },
       ],
       renderer: [
         {
           name: 'main_window',
-          config: 'vite.renderer.config.mts',
+          config: 'config/vite.renderer.config.mts',
         },
       ],
     }),
