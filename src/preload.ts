@@ -43,8 +43,10 @@ const api = {
   openSerpApi: (): Promise<void> => ipcRenderer.invoke('web:serpapi'),
   openLogs: (): Promise<void> => ipcRenderer.invoke('app:logs'),
   version: (): Promise<string> => ipcRenderer.invoke('app:version'),
-  checkUpdate: (): Promise<string | null> => ipcRenderer.invoke('app:update'), // newer version, or null
+  checkUpdate: (): Promise<{ version: string; inApp: boolean } | null> =>
+    ipcRenderer.invoke('app:update'), // newer version, or null
   downloadUpdate: (): Promise<void> => ipcRenderer.invoke('app:download'),
+  installUpdate: (): Promise<void> => ipcRenderer.invoke('app:install-update'), // quits on success
   dataFolder: (): Promise<string> => ipcRenderer.invoke('app:data-folder'),
   openData: (): Promise<void> => ipcRenderer.invoke('app:open-data'),
   exportData: (): Promise<boolean> => ipcRenderer.invoke('data:export'),

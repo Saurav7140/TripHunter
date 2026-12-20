@@ -1433,6 +1433,21 @@ h2 {
 .set-find {
   padding-left: 34px;
 }
+.set-find-list {
+  width: 100%;
+}
+.set-find-list .set-hint {
+  padding: 8px 10px;
+  cursor: default;
+}
+/* A row picked from Find a setting; the class comes off after a moment and the colour fades. */
+.set-row,
+.set-chan {
+  transition: background-color 600ms;
+}
+.set-flash {
+  background-color: var(--accent);
+}
 .set-row {
   display: flex;
   align-items: center;

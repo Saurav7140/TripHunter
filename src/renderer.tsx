@@ -121,10 +121,11 @@ function App() {
   const [view, setView] = useState<View>('Search');
   const [settingsAt, setSettingsAt] = useState<Section>(); // a Settings section opened from another screen
   const [status, setStatus] = useState<KeyStatus | null>(null);
+  // Dev starts on the sample route; the installed app starts empty (Home airport still fills From).
   const [form, setForm] = useState<SearchForm>({
-    from: 'JFK',
-    to: 'DEL, BOM',
-    date: '2027-03-10',
+    from: import.meta.env.DEV ? 'JFK' : '',
+    to: import.meta.env.DEV ? 'DEL, BOM' : '',
+    date: import.meta.env.DEV ? '2027-03-10' : '',
     back: '',
     currency: 'USD',
   });
@@ -156,7 +157,8 @@ function App() {
   const [arrival, setArrival] = useState('all');
   const [filters, setFilters] = useState<Filters>(noFilters);
   const [tab, setTab] = useState<'search' | 'filters'>('search');
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null); // details open
+  const [markedId, setMarkedId] = useState<string | null>(null); // card highlighted by a click
   const [editing, setEditing] = useState(false);
   const [searched, setSearched] = useState<SearchForm>(form);
   const [round, setRound] = useState(!!form.back);
@@ -244,6 +246,7 @@ function App() {
       setUndo(null);
       setReturnError(null);
       setSelectedId(null);
+      setMarkedId(null);
       setArrival('all');
       setFilters(noFilters);
     } catch (err) {
@@ -271,6 +274,7 @@ function App() {
     setUndo(null);
     setReturnError(null);
     setSelectedId(null);
+    setMarkedId(null);
     setEditing(false);
     setError(null);
     fillForm({
@@ -292,6 +296,7 @@ function App() {
       setPair(null);
       setUndo(null);
       setSelectedId(null);
+      setMarkedId(null);
     }
     setStatus(s);
   }
@@ -350,6 +355,15 @@ function App() {
         .sort(byKey(sort === 'price' ? 'price' : 'minutes')),
     [all, arrival, sort, filters],
   );
+  // Re-sorting can move the card whose returns are open out of view, leaving only faded cards on screen.
+  // Scrolls only the list: scrollIntoView would also shift the whole window.
+  useEffect(() => {
+    const li = document.querySelector('.card .returns')?.closest('li');
+    const box = li?.closest('.list');
+    if (li && box)
+      box.scrollTop +=
+        li.getBoundingClientRect().top - box.getBoundingClientRect().top;
+  }, [arrival, sort, filters]);
   const offered = useMemo(() => facets(all), [all]);
   const active = activeCount(filters);
   const chips = filterChips(filters, result?.currency ?? null);
@@ -724,15 +738,18 @@ function App() {
                           : null;
                     const details = () => {
                       setSelectedId(it.id);
+                      setMarkedId(it.id);
                       setEditing(false);
                     };
+                    // A click only highlights the card; View details opens the panel.
                     const card = {
                       it,
                       currency: result!.currency,
                       trip,
-                      selected: it.id === selectedId,
-                      action: 'Show details',
-                      onSelect: details,
+                      selected: it.id === markedId,
+                      open: it.id === selectedId,
+                      action: 'Select',
+                      onSelect: () => setMarkedId(it.id),
                     };
                     const bookmark = {
                       form: searched,

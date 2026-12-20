@@ -104,7 +104,8 @@ type CardProps = {
   currency: string | null;
   tag: string | null;
   trip: string;
-  selected: boolean;
+  selected: boolean; // highlighted by a click
+  open?: boolean; // its details are in the side panel
   action: string; // what clicking the card does
   onSelect: () => void;
   save?: React.ReactNode; // the bookmark, just left of the actions
@@ -123,6 +124,7 @@ export function ResultCard({
   tag,
   trip,
   selected,
+  open,
   action,
   onSelect,
   save,
@@ -204,7 +206,7 @@ export function ResultCard({
       {save}
       <div className="act">
         {actions}
-        {selected && <span className="sel-note">Details open →</span>}
+        {open && <span className="sel-note">Details open →</span>}
       </div>
       {children}
     </li>

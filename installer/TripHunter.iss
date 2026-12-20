@@ -49,3 +49,5 @@ Name: "{autodesktop}\TripHunter"; Filename: "{app}\TripHunter.exe"; Tasks: deskt
 
 [Run]
 Filename: "{app}\TripHunter.exe"; Description: "{cm:LaunchProgram,TripHunter}"; Flags: nowait postinstall skipifsilent
+; Update now (Settings › About) runs the installer silently: reopen the app afterwards.
+Filename: "{app}\TripHunter.exe"; Flags: nowait skipifnotsilent

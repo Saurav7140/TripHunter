@@ -312,10 +312,12 @@ const PHASE = [
 // 'create': a new vault (PIN, then recovery passphrase). 'pin': unlocked by passphrase or backup, choose a PIN.
 export function VaultSetup({
   mode,
+  notice,
   onStatus,
   onRestore,
 }: {
   mode: 'create' | 'pin';
+  notice?: string | null; // e.g. "Vault deleted." after a delete
   onStatus: (s: PersonaStatus) => void;
   onRestore?: () => void;
 }) {
@@ -390,6 +392,11 @@ export function VaultSetup({
               ? 'Three quick steps. It all stays on this PC, encrypted.'
               : 'Persona now opens with a 6-digit PIN. The passphrase you just used stays as your recovery passphrase.'}
         </p>
+        {notice && step === 0 && (
+          <p role="status" className="vs-status vs-ok">
+            {notice}
+          </p>
+        )}
         <div className="vs-rows">
           <Row
             n={1}

@@ -60,6 +60,7 @@ const SECTIONS: {
   icon: typeof Plane;
   desc: string;
   keys: string;
+  rows: string[]; // what Find a setting lists; each is the visible label of a row below
 }[] = [
   {
     id: 'flight',
@@ -69,6 +70,14 @@ const SECTIONS: {
     icon: Plane,
     desc: 'Connect your SerpApi key, choose live or sample data, and keep an eye on your monthly searches.',
     keys: 'serpapi key api live sample quota cache warning test',
+    rows: [
+      'SerpApi key',
+      'Monthly quota',
+      'Data source',
+      'Reuse recent results',
+      'Low-quota warning',
+      'No key yet?',
+    ],
   },
   {
     id: 'search',
@@ -78,6 +87,16 @@ const SECTIONS: {
     icon: SlidersHorizontal,
     desc: 'What every new search starts with, so you only type what changes.',
     keys: 'currency home airports from trip round one way sort cheapest fastest cabin class economy business first passengers adults stops nonstop region market country',
+    rows: [
+      'Home airports',
+      'Currency',
+      'Trip type',
+      'Cabin',
+      'Passengers',
+      'Stops',
+      'Sort results by',
+      'Region',
+    ],
   },
   {
     id: 'look',
@@ -87,6 +106,14 @@ const SECTIONS: {
     icon: Palette,
     desc: 'Make TripHunter comfortable to read, day or night.',
     keys: 'appearance theme dark light night mode colour color accent density compact text size font zoom motion animation time 12 24 hour clock',
+    rows: [
+      'Theme',
+      'Accent colour',
+      'Density',
+      'Time format',
+      'Text size',
+      'Reduce motion',
+    ],
   },
   {
     id: 'monitor',
@@ -96,6 +123,13 @@ const SECTIONS: {
     icon: Activity,
     desc: 'How often flights with a price alert are checked, and how many of your searches checks may use.',
     keys: 'monitor monitoring background check checks frequency hours every cap limit monthly startup start windows tray now',
+    rows: [
+      'Background checks',
+      'Check each search every',
+      'Monthly limit for checks',
+      'Start with Windows',
+      'Check now',
+    ],
   },
   {
     id: 'notify',
@@ -105,6 +139,14 @@ const SECTIONS: {
     icon: Bell,
     desc: 'Where fare alerts go. Every channel uses your own account; nothing passes through a TripHunter server.',
     keys: 'notification notifications alert alerts email smtp ntfy phone push telegram desktop quiet hours budget low',
+    rows: [
+      'Desktop',
+      'Email',
+      'Phone push',
+      'Telegram',
+      'Alert me when',
+      'Quiet hours',
+    ],
   },
   {
     id: 'privacy',
@@ -114,15 +156,29 @@ const SECTIONS: {
     icon: ShieldCheck,
     desc: 'Everything stays on this PC. Control the Persona vault, back up your searches, or wipe it all.',
     keys: 'privacy persona lock clipboard data folder backup export import delete wipe history',
+    rows: [
+      'Lock Persona after',
+      'Clear copied values after',
+      'Data folder',
+      'Back up saved flights & settings',
+      'Price history',
+      'Delete all app data',
+    ],
   },
   {
     id: 'about',
     label: 'About',
-    sub: 'Version, data source, help',
+    sub: 'Version, fare source, help',
     group: 'App',
     icon: Info,
     desc: 'Version, where fares come from, and help.',
     keys: 'about version update shortcuts logs problem report',
+    rows: [
+      'Check for updates',
+      'Where fares come from',
+      'Keyboard shortcuts',
+      'Report a problem',
+    ],
   },
 ];
 
@@ -1511,7 +1567,10 @@ function Privacy({ settings, save }: { settings: Settings; save: Save }) {
 
 function About() {
   const [version, setVersion] = useState('');
-  const [latest, setLatest] = useState<string | null>(); // undefined: not checked yet
+  const [latest, setLatest] = useState<{
+    version: string;
+    inApp: boolean;
+  } | null>(); // undefined: not checked yet
   const { busy, error, run } = useTask();
   useEffect(() => {
     window.triphunter
@@ -1531,13 +1590,25 @@ function About() {
             <p className="set-hint">Version {version || '…'} · Windows</p>
             {latest !== undefined && (
               <p className="set-hint" role="status">
-                {latest
-                  ? `Version ${latest} is out.`
-                  : "You're on the latest version."}
+                {!latest
+                  ? "You're on the latest version."
+                  : latest.inApp
+                    ? `Version ${latest.version} is out. TripHunter closes, installs it and opens again.`
+                    : `Version ${latest.version} is out.`}
               </p>
             )}
           </div>
-          {latest ? (
+          {latest?.inApp ? (
+            <button
+              className="primary"
+              disabled={!!busy}
+              onClick={() =>
+                run('install', () => window.triphunter.installUpdate())
+              }
+            >
+              {busy === 'install' ? 'Downloading…' : 'Update now'}
+            </button>
+          ) : latest ? (
             <button
               className="primary"
               onClick={() =>
@@ -1612,11 +1683,56 @@ export function SettingsView({
   const { error, run } = useTask();
   const save: Save = (patch) => run('save', () => onSettings(patch));
 
+  const [findOpen, setFindOpen] = useState(false);
+  const [active, setActive] = useState(0);
+  const [jump, setJump] = useState<{ row: string } | null>(null);
   const query = q.trim().toLowerCase();
-  const shown = SECTIONS.filter(
-    (s) =>
-      !query || `${s.label} ${s.sub} ${s.keys}`.toLowerCase().includes(query),
-  );
+  // Matching rows first; a section matched only by its keywords ("dark") comes after, as a whole.
+  const rowHits = query
+    ? SECTIONS.flatMap((s) =>
+        s.rows
+          .filter((r) => r.toLowerCase().includes(query))
+          .map((row) => ({ s, row })),
+      )
+    : [];
+  const hits = [
+    ...rowHits,
+    ...SECTIONS.filter(
+      (s) =>
+        query &&
+        !rowHits.some((h) => h.s === s) &&
+        `${s.label} ${s.sub} ${s.keys}`.toLowerCase().includes(query),
+    ).map((s) => ({ s, row: null })),
+  ].slice(0, 8);
+  const listShown = findOpen && !!query;
+  function pick(h: (typeof hits)[number]) {
+    setSection(h.s.id);
+    setJump(h.row ? { row: h.row } : null);
+    setQ('');
+    setFindOpen(false);
+  }
+  // After the section renders, scroll to the picked row and flash it.
+  useEffect(() => {
+    if (!jump) return;
+    const el = [
+      ...document.querySelectorAll(
+        '.set-main label, .set-main div, .set-main span, .set-main h3, .set-main button',
+      ),
+    ].find((e) => e.textContent?.trim() === jump.row);
+    const row = el?.closest('.set-row, .set-chan') ?? el;
+    const box = row?.closest('.scroll');
+    if (!row || !box) return;
+    // Scrolls only the pane: scrollIntoView would also shift the whole window.
+    const r = row.getBoundingClientRect();
+    const b = box.getBoundingClientRect();
+    box.scrollTop += r.top - b.top - (b.height - r.height) / 2;
+    row.classList.add('set-flash');
+    const t = setTimeout(() => row.classList.remove('set-flash'), 1600);
+    return () => {
+      clearTimeout(t);
+      row.classList.remove('set-flash');
+    };
+  }, [jump]);
   const i = SECTIONS.findIndex((s) => s.id === section);
   const cur = SECTIONS[i];
   const watched = (saved ?? []).filter(
@@ -1639,22 +1755,78 @@ export function SettingsView({
           <input
             id="find"
             type="search"
+            role="combobox"
+            aria-autocomplete="list"
+            aria-expanded={listShown}
+            aria-controls="find-list"
+            aria-activedescendant={
+              listShown && hits.length ? `find-list-${active}` : undefined
+            }
+            autoComplete="off"
             className="set-input set-find w-full"
             placeholder="Find a setting"
             value={q}
-            onChange={(e) => setQ(e.target.value)}
+            onChange={(e) => {
+              setQ(e.target.value);
+              setActive(0);
+              setFindOpen(true);
+            }}
+            onFocus={() => setFindOpen(true)}
+            onBlur={() => setFindOpen(false)}
             onKeyDown={(e) => {
-              if (e.key === 'Enter' && shown[0]) setSection(shown[0].id);
+              if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                e.preventDefault();
+                setFindOpen(true);
+                setActive((i) =>
+                  e.key === 'ArrowDown'
+                    ? Math.min(i + 1, hits.length - 1)
+                    : Math.max(i - 1, 0),
+                );
+              } else if (e.key === 'Enter' && listShown && hits[active]) {
+                e.preventDefault();
+                pick(hits[active]);
+              } else if (e.key === 'Escape' && listShown) {
+                e.preventDefault();
+                e.stopPropagation();
+                setFindOpen(false);
+              }
             }}
           />
+          {listShown && (
+            <ul id="find-list" role="listbox" className="ap-list set-find-list">
+              {hits.map((h, n) => (
+                <li
+                  key={h.s.id + (h.row ?? '')}
+                  id={`find-list-${n}`}
+                  role="option"
+                  aria-selected={n === active}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onMouseEnter={() => setActive(n)}
+                  onClick={() => pick(h)}
+                >
+                  <span>
+                    <span className="ap-where">{h.row ?? h.s.label}</span>
+                    <span className="ap-name">
+                      {h.row ? h.s.label : h.s.sub}
+                    </span>
+                  </span>
+                </li>
+              ))}
+              {!hits.length && (
+                <li role="presentation" className="set-hint">
+                  No setting matches “{q.trim()}”.
+                </li>
+              )}
+            </ul>
+          )}
         </div>
         <nav
           aria-label="Settings sections"
           className="scroll flex min-h-0 flex-1 flex-col gap-0.5"
         >
-          {shown.map((s, n) => (
+          {SECTIONS.map((s, n) => (
             <div key={s.id} className="contents">
-              {s.group !== shown[n - 1]?.group && (
+              {s.group !== SECTIONS[n - 1]?.group && (
                 <div className="set-group">{s.group}</div>
               )}
               <button
@@ -1670,9 +1842,6 @@ export function SettingsView({
               </button>
             </div>
           ))}
-          {!shown.length && (
-            <p className="set-hint px-2.5">No setting matches “{q}”.</p>
-          )}
         </nav>
         <button
           className="set-ticket"

@@ -421,12 +421,14 @@ function EditDialog({
 function Unlocked({
   status,
   settings,
+  notice,
   onStatus,
   onRestore,
   onDelete,
 }: {
   status: PersonaStatus;
   settings: Settings | null;
+  notice: string | null; // from PersonaView, e.g. after a restore
   onStatus: (s: PersonaStatus) => void;
   onRestore: () => void;
   onDelete: () => void;
@@ -467,7 +469,7 @@ function Unlocked({
     ...vaultModel(view, shown, today),
     allShown,
     lockMins: settings?.lockMins ?? 5,
-    note: error ?? note,
+    note: error ?? note ?? notice,
     toggle: async (key) => {
       if (shown[key] != null) {
         const { [key]: _, ...rest } = shown;
@@ -578,6 +580,16 @@ export function PersonaView({ settings }: { settings: Settings | null }) {
   const [note, setNote] = useState<string | null>(null);
   const { busy, error, setError, run } = useTask();
 
+  // A note outlives the screen that set it (delete, restore), so it shows briefly on the next one.
+  useEffect(() => {
+    if (!note) return;
+    const t = setTimeout(() => setNote(null), 5_000);
+    return () => clearTimeout(t);
+  }, [note]);
+  const openRestore = () => {
+    setRestore(true);
+    setNote(null);
+  };
   const refresh = () =>
     run('load', () => window.triphunter.persona().then(setStatus));
   useEffect(() => {
@@ -691,8 +703,9 @@ export function PersonaView({ settings }: { settings: Settings | null }) {
         {!status.exists ? (
           <VaultSetup
             mode="create"
+            notice={note}
             onStatus={done}
-            onRestore={() => setRestore(true)}
+            onRestore={openRestore}
           />
         ) : status.unlocked ? (
           <VaultSetup mode="pin" onStatus={done} />
@@ -700,7 +713,7 @@ export function PersonaView({ settings }: { settings: Settings | null }) {
           <VaultLock
             hasPin={status.pin}
             onStatus={done}
-            onRestore={() => setRestore(true)}
+            onRestore={openRestore}
             onDelete={() => setConfirm('delete')}
           />
         )}
@@ -713,8 +726,9 @@ export function PersonaView({ settings }: { settings: Settings | null }) {
         <Unlocked
           status={status}
           settings={settings}
+          notice={note}
           onStatus={setStatus}
-          onRestore={() => setRestore(true)}
+          onRestore={openRestore}
           onDelete={() => setConfirm('delete')}
         />
         {dialogs}

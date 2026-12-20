@@ -15,7 +15,8 @@ import {
 } from 'electron';
 import type { IpcMainInvokeEvent } from 'electron';
 import path from 'node:path';
-import { randomUUID } from 'node:crypto';
+import { spawn } from 'node:child_process';
+import { createHash, randomUUID } from 'node:crypto';
 import {
   access,
   appendFile,
@@ -729,6 +730,14 @@ async function tick() {
   try {
     await sendHeld().catch(() => {});
     const d = await load();
+    // Alert-only flights whose departure date passed show nowhere and can't be booked: deleted.
+    const keep = d.saved.filter(
+      (s) => s.bookmarked || !expired(s, localToday()),
+    );
+    if (keep.length < d.saved.length) {
+      d.saved = keep;
+      await save();
+    }
     const key = await liveKey();
     if (!d.settings.monitor || !key) return;
     let low: boolean | undefined; // asked once, only when a search is due
@@ -1018,6 +1027,13 @@ async function savePersona(patch: unknown) {
       if (k in fields) next[k] = (fields as Record<string, unknown>)[k];
   let docs = v.persona.docs ?? [];
   if (doc && typeof doc === 'object') {
+    const d = doc as Record<string, unknown>;
+    if (
+      !['country', 'type', 'nationality', 'number', 'issued', 'expires'].some(
+        (k) => typeof d[k] === 'string' && d[k].trim(),
+      )
+    )
+      throw new Error('Fill in at least one detail first.');
     const id = (doc as { id?: unknown }).id;
     docs = docs.some((d) => d.id === id)
       ? docs.map((d) => (d.id === id ? (doc as typeof d) : d))
@@ -1148,11 +1164,18 @@ async function deletePersona() {
   return personaStatus();
 }
 
-// ---- Check for updates (Settings › About): asks GitHub only when clicked; no auto-update ----
+// ---- Check for updates (Settings › About): asks GitHub only when clicked; Update now installs it ----
 const REPO = 'Saurav7140/TripHunter';
-let update: string | null = null; // the newer release's page; the UI can't pass a link of its own
+// The newer release's page and installer; the UI can't pass a link of its own.
+let update: {
+  page: string;
+  setup: { url: string; sha256: string; name: string } | null;
+} | null = null;
 
-async function checkUpdate(): Promise<string | null> {
+async function checkUpdate(): Promise<{
+  version: string;
+  inApp: boolean; // Update now can install it; otherwise only the release page
+} | null> {
   const res = await fetch(
     `https://api.github.com/repos/${REPO}/releases?per_page=10`,
     {
@@ -1165,6 +1188,7 @@ async function checkUpdate(): Promise<string | null> {
     tag_name: string;
     html_url: string;
     draft: boolean;
+    assets?: { name: string; browser_download_url: string; digest?: string }[];
   }[];
   // Betas are GitHub pre-releases, which /releases/latest leaves out.
   const top = releases
@@ -1178,8 +1202,59 @@ async function checkUpdate(): Promise<string | null> {
     top &&
     newerVersion(top.tag_name, app.getVersion()) &&
     top.html_url.startsWith(`https://github.com/${REPO}/releases/`);
-  update = ok ? top.html_url : null;
-  return ok ? top.tag_name.replace(/^v/, '') : null;
+  if (!ok) return (update = null);
+  // Only this repo's installer with the SHA-256 GitHub records for it.
+  const a = top.assets?.find(
+    (x) =>
+      /^TripHunter-Setup-[\w.-]+\.exe$/.test(x.name) &&
+      x.browser_download_url.startsWith(
+        `https://github.com/${REPO}/releases/download/`,
+      ) &&
+      /^sha256:[0-9a-f]{64}$/.test(x.digest ?? ''),
+  );
+  update = {
+    page: top.html_url,
+    setup: a
+      ? {
+          url: a.browser_download_url,
+          sha256: a.digest!.slice(7),
+          name: a.name,
+        }
+      : null,
+  };
+  return {
+    version: top.tag_name.replace(/^v/, ''),
+    inApp: !!update.setup && app.isPackaged,
+  };
+}
+
+// Downloads the installer, checks it against GitHub's SHA-256, runs it silently and quits; it reopens the app.
+async function installUpdate() {
+  const s = update?.setup;
+  if (!s || !app.isPackaged)
+    throw new Error('This update can only be downloaded from its page.');
+  const file = await fetch(s.url, { signal: AbortSignal.timeout(10 * 60_000) })
+    .then((r) => (r.ok ? r.arrayBuffer() : null))
+    .catch(() => null);
+  if (!file) throw new Error("Couldn't download the update. Try again later.");
+  const data = Buffer.from(file);
+  if (createHash('sha256').update(data).digest('hex') !== s.sha256)
+    throw new Error(
+      "The download didn't match the release, so it wasn't installed.",
+    );
+  const exe = path.join(app.getPath('temp'), s.name);
+  await writeFile(exe, data);
+  await new Promise<void>((ok, fail) => {
+    const c = spawn(
+      exe,
+      ['/SILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/CLOSEAPPLICATIONS'],
+      { detached: true, stdio: 'ignore' },
+    );
+    c.once('spawn', () => (c.unref(), ok()));
+    c.once('error', () => fail(new Error("Couldn't start the installer.")));
+  });
+  quitting = true;
+  app.quit();
 }
 
 // ---- Your data: backup, price history, delete everything ----
@@ -1303,6 +1378,8 @@ app.whenReady().then(async () => {
   )
     await wipe().catch(() => {});
   log(`TripHunter ${app.getVersion()} started.`);
+  // The installed app has no File/Edit/View menu; dev keeps it for DevTools and reload.
+  if (app.isPackaged) Menu.setApplicationMenu(null);
   // Monitor only: Electron still handles the crash as before.
   process.on('uncaughtExceptionMonitor', (e) => log(`Error: ${e.message}`));
   session.defaultSession.setPermissionRequestHandler((_wc, _p, done) =>
@@ -1324,7 +1401,11 @@ app.whenReady().then(async () => {
   ipcMain.handle('key:test', () => status(true));
   ipcMain.handle('app:version', () => app.getVersion());
   ipcMain.handle('app:update', () => checkUpdate());
-  ipcMain.handle('app:download', () => update && shell.openExternal(update));
+  ipcMain.handle(
+    'app:download',
+    () => update && shell.openExternal(update.page),
+  );
+  ipcMain.handle('app:install-update', () => installUpdate());
   // Fixed addresses only: the UI can't open arbitrary links.
   ipcMain.handle('web:serpapi', () =>
     shell.openExternal('https://serpapi.com/users/sign_up'),
